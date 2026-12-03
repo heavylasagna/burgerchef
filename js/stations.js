@@ -66,6 +66,16 @@ export function stopAllStationAudio() {
   manageWashingAudio(false);
 }
 
+function returnStockItemWithDirtyFlag(stockId, isDirty, qty = 1) {
+  if (!stockId || state.currentGameMode === 'sandbox') return;
+  state.ingredientStock[stockId] = (state.ingredientStock[stockId] ?? 0) + qty;
+  saveStock();
+  if (isDirty) {
+    state.dirtyStock[stockId] = (state.dirtyStock[stockId] ?? 0) + qty;
+    saveDirtyStock();
+  }
+}
+
 export function applyStationMobileResponsiveLayout() {
   const isMobile = window.innerWidth <= 900;
   ['grillCookingArea', 'boardCookingArea', 'sinkCookingArea'].forEach(id => {
@@ -168,20 +178,40 @@ function getSinkSlotProgress(slot) {
   return Math.min(100, (((Date.now() - slot.startTime) / 1000) / duration) * 100);
 }
 
+function collectSinkReadySlot(index) {
+  const slot = state.sinkSlots[index];
+  if (!slot || slot.state !== 'ready') return;
+  const config = SINK_WASHABLE_ITEMS[slot.unwashedId];
+  if (state.currentGameMode !== 'sandbox') {
+    state.ingredientStock[config.washedId] = (state.ingredientStock[config.washedId] ?? 0) + 1;
+    saveStock();
+  }
+  playSound(SOUNDS.buttons);
+  state.sinkSlots[index] = null;
+  saveSinkState();
+  callHook('renderSinkUnwashedMenu');
+  callHook('renderSinkWashedInventory');
+  renderSink();
+}
+
 function handleSinkSlotClick(index) {
   const slot = state.sinkSlots[index];
   if (!slot) return;
-  const config = SINK_WASHABLE_ITEMS[slot.unwashedId];
-  if (slot.state === 'idle') startWashingSlot(index);
-  else if (slot.state === 'ready') {
-    state.ingredientStock[config.washedId] = (state.ingredientStock[config.washedId] ?? 0) + 1;
-    saveStock();
+  if (slot.state === 'ready') {
+    collectSinkReadySlot(index);
+    return;
+  }
+  if (state.isPutAwayMode) {
+    returnStockItemWithDirtyFlag(slot.unwashedId, false, 1);
     playSound(SOUNDS.buttons);
     state.sinkSlots[index] = null;
     saveSinkState();
+    callHook('renderSinkUnwashedMenu');
     callHook('renderSinkWashedInventory');
     renderSink();
+    return;
   }
+  if (slot.state === 'idle') startWashingSlot(index);
 }
 
 function toggleSinkSlotSelectionForBin(index) {
@@ -203,7 +233,8 @@ export function renderSink() {
   state.sinkSlots.forEach((slotData, index) => {
     const slotEl = slotElements[index];
     if (!slotEl) return;
-    slotEl.className = `grill-slot ${state.selectedSinkIndicesForBin.includes(index) ? 'selected-for-bin' : ''}`;
+    const isPutAwayTarget = state.isPutAwayMode && slotData && slotData.state !== 'ready';
+    slotEl.className = `grill-slot ${state.selectedSinkIndicesForBin.includes(index) ? 'selected-for-bin' : ''} ${isPutAwayTarget ? 'put-away-target' : ''}`;
     if (!slotData) { slotEl.innerHTML = ''; return; }
     const config = SINK_WASHABLE_ITEMS[slotData.unwashedId];
     if (slotData.state === 'idle') {
@@ -224,6 +255,7 @@ export function renderSink() {
   manageWashingAudio(hasWashing);
   applyStationMobileResponsiveLayout();
   callHook('updateStationNotificationDots');
+  callHook('updatePutAwayButtonState');
 }
 
 // --- BOARD ---
@@ -253,7 +285,14 @@ export function addToBoard(produceKey) {
   const consumed = consumeBoardProducePreferClean(itemConfig);
   if (!consumed) { showToast('Out of stock!', 'Buy more in shop.', 'warning'); return; }
   const instant = isInstantFinishActive();
-  state.boardSlots[emptyIndex] = { produceKey, state: instant ? 'ready' : 'uncut', startTime: null, notified: instant, isDirty: consumed.isDirty };
+  state.boardSlots[emptyIndex] = {
+    produceKey,
+    consumedStockId: consumed.consumedStockId || itemConfig.cleanUncutId,
+    state: instant ? 'ready' : 'uncut',
+    startTime: null,
+    notified: instant,
+    isDirty: consumed.isDirty
+  };
   playSound(SOUNDS.ingridients);
   saveBoardState();
   callHook('renderBoardUncutMenu');
@@ -318,26 +357,49 @@ function getBoardSlotProgress(slot) {
   return Math.min(100, (((Date.now() - slot.startTime) / 1000) / duration) * 100);
 }
 
-function handleBoardSlotClick(index) {
+function collectBoardReadySlot(index) {
   const slot = state.boardSlots[index];
-  if (!slot) return;
+  if (!slot || slot.state !== 'ready') return;
   const config = getBoardItemConfig(slot);
   if (!config) return;
-  if (slot.state === 'uncut') startCuttingSlot(index);
-  else if (slot.state === 'ready') {
+  if (state.currentGameMode !== 'sandbox') {
     state.ingredientStock[config.slicedId] = (state.ingredientStock[config.slicedId] ?? 0) + 3;
     if (slot.isDirty) {
       state.dirtyStock[config.slicedId] = (state.dirtyStock[config.slicedId] ?? 0) + 3;
       saveDirtyStock();
     }
     saveStock();
+  }
+  playSound(SOUNDS.buttons);
+  callHook('trackQuestProgress', 'slice_items', 1);
+  state.boardSlots[index] = null;
+  saveBoardState();
+  callHook('renderBoardUncutMenu');
+  callHook('renderBoardSlicedInventory');
+  renderBoard();
+}
+
+function handleBoardSlotClick(index) {
+  const slot = state.boardSlots[index];
+  if (!slot) return;
+  const config = getBoardItemConfig(slot);
+  if (!config) return;
+  if (slot.state === 'ready') {
+    collectBoardReadySlot(index);
+    return;
+  }
+  if (state.isPutAwayMode) {
+    const restoreId = slot.consumedStockId || (slot.isDirty && config.dirtyUncutId ? config.dirtyUncutId : config.cleanUncutId);
+    returnStockItemWithDirtyFlag(restoreId, false, 1);
     playSound(SOUNDS.buttons);
-    callHook('trackQuestProgress', 'slice_items', 1);
     state.boardSlots[index] = null;
     saveBoardState();
+    callHook('renderBoardUncutMenu');
     callHook('renderBoardSlicedInventory');
     renderBoard();
+    return;
   }
+  if (slot.state === 'uncut') startCuttingSlot(index);
 }
 
 function toggleBoardSlotSelectionForBin(index) {
@@ -358,7 +420,8 @@ export function renderBoard() {
   state.boardSlots.forEach((slotData, index) => {
     const slotEl = slotElements[index];
     if (!slotEl) return;
-    slotEl.className = `grill-slot ${state.selectedBoardIndicesForBin.includes(index) ? 'selected-for-bin' : ''}`;
+    const isPutAwayTarget = state.isPutAwayMode && slotData && slotData.state !== 'ready';
+    slotEl.className = `grill-slot ${state.selectedBoardIndicesForBin.includes(index) ? 'selected-for-bin' : ''} ${isPutAwayTarget ? 'put-away-target' : ''}`;
     if (!slotData) { slotEl.innerHTML = ''; return; }
     const config = getBoardItemConfig(slotData);
     if (!config) return;
@@ -380,6 +443,7 @@ export function renderBoard() {
 
   applyStationMobileResponsiveLayout();
   callHook('updateStationNotificationDots');
+  callHook('updatePutAwayButtonState');
 }
 
 // --- GRILL ---
@@ -509,7 +573,8 @@ export function renderGrill() {
   state.grillSlots.forEach((slotData, index) => {
     const slotEl = slotElements[index];
     if (!slotEl) return;
-    slotEl.className = `grill-slot ${state.selectedGrillIndicesForBin.includes(index) ? 'selected-for-bin' : ''}`;
+    const isPutAwayTarget = state.isPutAwayMode && slotData && slotData.state !== 'ready' && slotData.state !== 'charred';
+    slotEl.className = `grill-slot ${state.selectedGrillIndicesForBin.includes(index) ? 'selected-for-bin' : ''} ${isPutAwayTarget ? 'put-away-target' : ''}`;
     if (!slotData) { slotEl.innerHTML = ''; return; }
     if (slotData.state !== 'charred') hasActiveCooking = true;
     const config = GRILLABLE_ITEMS[slotData.rawId];
@@ -536,29 +601,56 @@ export function renderGrill() {
   manageSizzlingAudio(hasActiveCooking);
   applyStationMobileResponsiveLayout();
   callHook('updateStationNotificationDots');
+  callHook('updatePutAwayButtonState');
 }
 
-function handleGrillSlotClick(index) {
+function collectGrillReadySlot(index) {
   const slot = state.grillSlots[index];
-  if (!slot) return;
+  if (!slot || slot.state !== 'ready') return;
   const config = GRILLABLE_ITEMS[slot.rawId];
-  if (slot.state === 'needsFlip' && config.needsFlip && !slot.isFlipped) {
-    slot.isFlipped = true; slot.state = 'cooking'; slot.flipStartTime = Date.now(); slot.burnStartTime = null; slot.notified = false;
-    playSound(SOUNDS.buttons);
-    saveGrillState();
-    renderGrill();
-  } else if (slot.state === 'ready') {
+  if (state.currentGameMode !== 'sandbox') {
     state.ingredientStock[config.cookedId] = (state.ingredientStock[config.cookedId] ?? 0) + 1;
     if (slot.isDirty) {
       state.dirtyStock[config.cookedId] = (state.dirtyStock[config.cookedId] ?? 0) + 1;
       saveDirtyStock();
     }
     saveStock();
+  }
+  playSound(SOUNDS.buttons);
+  callHook('trackQuestProgress', 'cook_patties', 1);
+  state.grillSlots[index] = null;
+  saveGrillState();
+  callHook('renderGrillIngredientsMenu');
+  callHook('renderGrillCookedInventory');
+  renderGrill();
+}
+
+function handleGrillSlotClick(index) {
+  const slot = state.grillSlots[index];
+  if (!slot) return;
+  const config = GRILLABLE_ITEMS[slot.rawId];
+  if (slot.state === 'ready') {
+    collectGrillReadySlot(index);
+    return;
+  }
+  if (state.isPutAwayMode) {
+    if (slot.state === 'charred') {
+      showToast("Can't be put away", '', 'warning');
+      return;
+    }
+    returnStockItemWithDirtyFlag(slot.rawId, Boolean(slot.isDirty), 1);
     playSound(SOUNDS.buttons);
-    callHook('trackQuestProgress', 'cook_patties', 1);
     state.grillSlots[index] = null;
     saveGrillState();
+    callHook('renderGrillIngredientsMenu');
     callHook('renderGrillCookedInventory');
+    renderGrill();
+    return;
+  }
+  if (slot.state === 'needsFlip' && config.needsFlip && !slot.isFlipped) {
+    slot.isFlipped = true; slot.state = 'cooking'; slot.flipStartTime = Date.now(); slot.burnStartTime = null; slot.notified = false;
+    playSound(SOUNDS.buttons);
+    saveGrillState();
     renderGrill();
   }
 }
