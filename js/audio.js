@@ -1,268 +1,511 @@
+import { state, callHook } from './state.js';
+
+function safeAudio(path) {
+  try {
+    const a = new Audio(path);
+    a.onerror = () => {};
+    return a;
+  } catch (e) {
+    return null;
+  }
+}
+
 export const SOUNDS = {
-  add: 'audio/ingredients.mp3',
-  remove: 'audio/pop.mp3',
-  eat: 'audio/eat.mp3',
-  serve: 'audio/coins.mp3',
-  squeeze: 'audio/squeeze.mp3',
-  trash: 'audio/trash.mp3',
-  buttons: 'audio/buttons.mp3',
-  buy: 'audio/buy.mp3',
-  burnt: 'audio/burnt.mp3',
-  chop: 'audio/chop.mp3',
-  complete: 'audio/complete.mp3',
-  notification: 'audio/notification.mp3',
-  newOrder: 'audio/new-order.mp3',
-  wrongOrder: 'audio/wrong-order.mp3',
-  achievement: 'audio/achievement.mp3',
-  secret: 'audio/secret.mp3'
+  eating: safeAudio('audio/eating.mp3'),
+  sauce: safeAudio('audio/sauce.mp3'),
+  ingridients: safeAudio('audio/ingridients.mp3'),
+  buttons: safeAudio('audio/buttons.mp3'),
+  squeeze: safeAudio('audio/squeeze.mp3'),
+  achievement: safeAudio('audio/achievement.mp3'),
+  buy: safeAudio('audio/buy.mp3'),
+  order: safeAudio('audio/order.mp3'),
+  complete: safeAudio('audio/complete.mp3'),
+  bin: safeAudio('audio/bin.mp3'),
+  wrongOrder: safeAudio('audio/wrong-order.mp3'),
+  cheeseburger: safeAudio('audio/cheeseburger.mp3'),
+  tomatonator: safeAudio('audio/tomatonator.mp3'),
+  lilypad: safeAudio('audio/lilypad.mp3'),
+  saturnBurger: safeAudio('audio/saturn-burger.mp3'),
+  bustanator: safeAudio('audio/bustanator.mp3'),
+  mcPicklePounder: safeAudio('audio/mc-pickle-pounder.mp3'),
+  sizzling: safeAudio('audio/sizzling.mp3'),
+  burnt: safeAudio('audio/burnt.mp3'),
+  chop: safeAudio('audio/ingridients.mp3'),
+  cutting: safeAudio('audio/cutting.mp3'),
+  washing: safeAudio('audio/washing.mp3'),
+  notification: safeAudio('audio/notification.mp3')
 };
 
-export const MUSIC_PLAYLIST = [
-  { title: 'Lo-Fi Burger Lounge', src: 'audio/music-1.mp3' },
-  { title: 'Sunset Diner Groove', src: 'audio/music-2.mp3' },
-  { title: 'Midnight Grill Chill', src: 'audio/music-3.mp3' }
+export const MUSIC_TRACKS = [
+  { title: 'Aqua Frutiger Aero Chillwave', src: 'music/9jackjack8-aqua-frutiger-aero-chillwave-532669.mp3' },
+  { title: 'Dreamy Glass Aerowave', src: 'music/9jackjack8-dreamy-glass-aerowave-556871.mp3' },
+  { title: 'Drift Away Ambient Texture', src: 'music/9jackjack8-drift-away-ambient-texture-619612.mp3' },
+  { title: 'Future Office Frutiger Aero Chill', src: 'music/9jackjack8-future-office-frutiger-aero-chill-nostalgic-624710.mp3' },
+  { title: 'Ocean Bubbles Frutiger Aqua Game', src: 'music/9jackjack8-ocean-bubbles-frutiger-aqua-game-550245.mp3' },
+  { title: 'Petal Frutiger Aero Ambient', src: 'music/9jackjack8-petal-frutiger-aero-ambient-587794.mp3' },
+  { title: 'White Space Aerowave Ambient', src: 'music/9jackjack8-white-space-aerowave-ambient-nostalgic-600046.mp3' },
+  { title: 'Angelic Frutiger Aero', src: 'music/mewwwwwww-angelic-frutiger-aero-554728.mp3' },
+  { title: 'Frutiger Aero', src: 'music/mewwwwwww-frutiger-aero-472282.mp3' },
+  { title: 'Technozen', src: 'music/mewwwwwww-technozen-554729.mp3' }
 ];
 
-export let sfxVolume = parseFloat(localStorage.getItem('burger_sfx_volume') ?? localStorage.getItem('burger_volume') ?? '0.5');
-if (isNaN(sfxVolume) || sfxVolume < 0 || sfxVolume > 1) sfxVolume = 0.5;
+export let sfxVolumeLevel = (() => {
+  let v = parseFloat(localStorage.getItem('burger_sfx_volume'));
+  if (isNaN(v)) {
+    const legacy = parseFloat(localStorage.getItem('burger_volume'));
+    v = isNaN(legacy) ? 0.5 : legacy;
+  }
+  return v;
+})();
 
-export let musicVolume = parseFloat(localStorage.getItem('burger_music_volume') ?? '0.05');
-if (isNaN(musicVolume) || musicVolume < 0 || musicVolume > 1) musicVolume = 0.05;
+export let musicVolumeLevel = (() => {
+  const v = parseFloat(localStorage.getItem('burger_music_volume'));
+  return isNaN(v) ? 0.05 : v;
+})();
 
-export let currentTrackIndex = parseInt(localStorage.getItem('burger_music_track_index') ?? '0', 10);
-if (isNaN(currentTrackIndex) || currentTrackIndex < 0 || currentTrackIndex >= MUSIC_PLAYLIST.length) currentTrackIndex = 0;
-
-export let savedMusicPosition = parseFloat(localStorage.getItem('burger_music_position') ?? '0');
-if (isNaN(savedMusicPosition) || savedMusicPosition < 0) savedMusicPosition = 0;
-
-export let isMusicPlaying = false;
-export const bgMusicAudio = new Audio();
-bgMusicAudio.preload = 'metadata';
-bgMusicAudio.loop = false;
-bgMusicAudio.volume = musicVolume;
-
-export let musicToastEl = null;
-export let musicToastHideTimer = null;
-let pendingSeekTime = savedMusicPosition > 0 ? savedMusicPosition : null;
-let lastPositionSaveTs = 0;
-
-export function setSfxVolumeLevel(val) {
-  sfxVolume = Math.max(0, Math.min(1, Number(val) || 0));
-}
-
+export function setSfxVolumeLevel(val) { sfxVolumeLevel = val; }
 export function setMusicVolumeLevel(val) {
-  musicVolume = Math.max(0, Math.min(1, Number(val) || 0));
-  bgMusicAudio.volume = musicVolume;
+  musicVolumeLevel = val;
+  if (musicAudio) musicAudio.volume = musicVolumeLevel;
 }
 
-export function setCurrentTrackIndex(idx) {
-  currentTrackIndex = ((Number(idx) || 0) % MUSIC_PLAYLIST.length + MUSIC_PLAYLIST.length) % MUSIC_PLAYLIST.length;
-}
-
-export function setSavedMusicPosition(pos) {
-  savedMusicPosition = Math.max(0, Number(pos) || 0);
-}
-
-export function setPendingSeekTime(sec) {
-  pendingSeekTime = sec === null || sec === undefined ? null : Math.max(0, Number(sec) || 0);
-}
-
-export function playSound(src) {
-  if (!src) return;
+export function playSound(audio) {
+  if (!audio) return;
   try {
-    const audio = new Audio(src);
-    audio.volume = sfxVolume;
+    audio.currentTime = 0;
+    audio.volume = sfxVolumeLevel;
     audio.play().catch(() => {});
   } catch (e) {}
 }
 
-export function getPlayPauseBtnEl() {
-  return document.getElementById('musicPlayPauseBtn') || document.getElementById('musicToggleBtn');
+export let currentTrackIndex = (() => {
+  const idx = parseInt(localStorage.getItem('burger_music_track_index'), 10);
+  return isNaN(idx) || idx < 0 || idx >= MUSIC_TRACKS.length ? 0 : idx;
+})();
+export function setCurrentTrackIndex(v) { currentTrackIndex = v; }
+
+export let savedMusicPosition = (() => {
+  const pos = parseFloat(localStorage.getItem('burger_music_position'));
+  return isNaN(pos) || pos < 0 ? 0 : pos;
+})();
+export function setSavedMusicPosition(v) { savedMusicPosition = v; }
+
+const savedPlayingRaw = localStorage.getItem('burger_music_playing');
+export let isMusicPlaying = savedPlayingRaw === null ? true : savedPlayingRaw === 'true';
+
+let musicAudio = null;
+let musicToastTimer = null;
+export let musicToastEl = null;
+let unlockListenerAttached = false;
+let unlockHandlerRef = null;
+let pendingPlayOnReady = false;
+let pendingToastOnPlay = false;
+let pendingToastPrefix = '🎵 Now playing';
+let readyPlayTimeout = null;
+let pendingSeekTime = null;
+export function setPendingSeekTime(v) { pendingSeekTime = v; }
+
+function isSettingsOpen() {
+  const sm = document.getElementById('settingsModal');
+  return Boolean(sm && sm.classList.contains('open'));
+}
+
+function getMobileIngredientsTopAnchor() {
+  for (const id of ['rightPanel', 'ingredientsMenu']) {
+    const el = document.getElementById(id);
+    if (el) {
+      const style = window.getComputedStyle(el);
+      const rect = el.getBoundingClientRect();
+      if (style.display !== 'none' && rect.width > 0 && rect.height > 0) return rect;
+    }
+  }
+  return null;
 }
 
 export function positionMusicToast() {
   if (!musicToastEl) return;
-  const settingsModal = document.getElementById('settingsModal');
-  if (settingsModal && settingsModal.classList.contains('open')) {
-    musicToastEl.classList.remove('visible');
+  Object.assign(musicToastEl.style, {
+    top: 'auto', bottom: 'auto', left: 'auto', right: 'auto', transform: 'none',
+    width: 'max-content', maxWidth: 'calc(100vw - 24px)', boxSizing: 'border-box',
+    whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis'
+  });
+
+  if (document.body.classList.contains('ui-hidden')) {
+    musicToastEl.style.display = 'none';
     return;
   }
+  musicToastEl.style.display = '';
+
   const isMobile = window.innerWidth <= 900;
+  const lp = document.getElementById('leftPanel');
+  const bp = document.getElementById('bottomPanel');
+
   if (isMobile) {
-    const bottomPanel = document.getElementById('bottomPanel');
-    const bottomRect = bottomPanel ? bottomPanel.getBoundingClientRect() : null;
-    const bottomOffset = bottomRect && !document.body.classList.contains('ui-hidden')
-      ? Math.max(12, Math.round(window.innerHeight - bottomRect.top + 8))
-      : 14;
-    musicToastEl.style.top = 'auto';
-    musicToastEl.style.left = '12px';
-    musicToastEl.style.right = '12px';
-    musicToastEl.style.bottom = `${bottomOffset}px`;
-    musicToastEl.style.maxWidth = 'none';
-    return;
-  }
+    const menuRect = getMobileIngredientsTopAnchor();
+    const serveBtn = document.getElementById('serveFloatingBtn');
+    let leftPos = 10;
+    let bottomPos = 12;
 
-  musicToastEl.style.bottom = 'auto';
-  musicToastEl.style.right = 'auto';
-  musicToastEl.style.maxWidth = '340px';
-  const topWidget = document.getElementById('topOrderWidget');
-  const topRect = topWidget && !topWidget.classList.contains('hidden') ? topWidget.getBoundingClientRect() : null;
-  if (topRect && topRect.width > 0 && topRect.height > 0) {
-    musicToastEl.style.top = `${Math.max(10, Math.round(topRect.top))}px`;
-    musicToastEl.style.left = `${Math.min(window.innerWidth - 350, Math.round(topRect.right + 12))}px`;
+    if (menuRect) {
+      leftPos = Math.max(8, Math.min(menuRect.left, window.innerWidth - 180));
+      let topObstacle = menuRect.top;
+      if (serveBtn && state.currentScreen === 'assembly') {
+        const sbStyle = window.getComputedStyle(serveBtn);
+        const sbRect = serveBtn.getBoundingClientRect();
+        if (sbStyle.display !== 'none' && !serveBtn.classList.contains('hidden-serve-btn') && sbRect.width > 0 && sbRect.height > 0 && sbRect.top < topObstacle) {
+          topObstacle = sbRect.top;
+        }
+      }
+      bottomPos = Math.max(8, window.innerHeight - topObstacle + 8);
+    } else if (bp) {
+      const bpRect = bp.getBoundingClientRect();
+      if (window.getComputedStyle(bp).display !== 'none' && bpRect.width > 0 && bpRect.height > 0) {
+        leftPos = Math.max(8, bpRect.left);
+        bottomPos = Math.max(8, window.innerHeight - bpRect.top + 8);
+      }
+    }
+    musicToastEl.style.maxWidth = `calc(100vw - ${leftPos + 12}px)`;
+    musicToastEl.style.left = `${leftPos}px`;
+    musicToastEl.style.bottom = `${bottomPos}px`;
   } else {
-    musicToastEl.style.top = '14px';
-    musicToastEl.style.left = '240px';
+    let leftPos = 16;
+    let bottomPos = 16;
+    if (lp) {
+      const lpRect = lp.getBoundingClientRect();
+      if (lpRect.width > 0 && lpRect.height > 0) {
+        leftPos = Math.max(12, lpRect.right + 8);
+        if (bp) {
+          const bpRect = bp.getBoundingClientRect();
+          bottomPos = bpRect.width > 0 && bpRect.height > 0 ? Math.max(12, window.innerHeight - bpRect.top + 8) : Math.max(12, window.innerHeight - lpRect.bottom);
+        } else {
+          bottomPos = Math.max(12, window.innerHeight - lpRect.bottom);
+        }
+      }
+    } else if (bp) {
+      const bpRect = bp.getBoundingClientRect();
+      if (bpRect.width > 0 && bpRect.height > 0) {
+        leftPos = Math.max(12, bpRect.left);
+        bottomPos = Math.max(12, window.innerHeight - bpRect.top + 8);
+      }
+    }
+    musicToastEl.style.maxWidth = `calc(100vw - ${leftPos + 16}px)`;
+    musicToastEl.style.left = `${leftPos}px`;
+    musicToastEl.style.bottom = `${bottomPos}px`;
   }
 }
 
-export function showMusicToast(trackTitle, isNowPlaying) {
+export function ensureMusicToastEl() {
   if (!musicToastEl) {
-    musicToastEl = document.createElement('div');
-    musicToastEl.id = 'musicNowPlayingToast';
-    musicToastEl.className = 'music-toast';
-    document.body.appendChild(musicToastEl);
+    musicToastEl = document.getElementById('musicToast');
+    if (!musicToastEl) {
+      musicToastEl = document.createElement('div');
+      musicToastEl.id = 'musicToast';
+      musicToastEl.className = 'music-toast';
+      document.body.appendChild(musicToastEl);
+    }
+    musicToastEl.style.position = 'fixed';
+    musicToastEl.style.zIndex = '9500';
+    musicToastEl.style.pointerEvents = 'none';
   }
-  musicToastEl.innerHTML = `<span class="music-toast-icon">${isNowPlaying ? '🎵' : '⏸️'}</span><span class="music-toast-text">${isNowPlaying ? 'Now Playing' : 'Music Paused'}: <strong>${trackTitle}</strong></span>`;
   positionMusicToast();
-  musicToastEl.classList.add('visible');
-  clearTimeout(musicToastHideTimer);
-  musicToastHideTimer = setTimeout(() => {
-    musicToastEl.classList.remove('visible');
-  }, 2600);
+  return musicToastEl;
 }
 
-export function updateMusicUI() {
-  const track = MUSIC_PLAYLIST[currentTrackIndex] || MUSIC_PLAYLIST[0];
-  const titleEl = document.getElementById('musicTrackTitle');
-  if (titleEl) titleEl.innerText = track.title;
-  const playPauseBtn = getPlayPauseBtnEl();
-  if (playPauseBtn) playPauseBtn.innerText = isMusicPlaying ? '⏸' : '▶';
-  localStorage.setItem('burger_music_track_index', String(currentTrackIndex));
-  localStorage.setItem('burger_music_playing', isMusicPlaying ? 'true' : 'false');
+export function showMusicToast(trackTitle, statusPrefix = '🎵 Now playing') {
+  if (isSettingsOpen()) return;
+  const toast = ensureMusicToastEl();
+  if (!toast) return;
+  toast.innerText = `${statusPrefix}: ${trackTitle}`;
+  positionMusicToast();
+  toast.classList.add('visible');
+  if (musicToastTimer) clearTimeout(musicToastTimer);
+  musicToastTimer = setTimeout(() => toast.classList.remove('visible'), 3000);
 }
 
-export function saveMusicPositionNow(force = false) {
-  const now = Date.now();
-  if (!force && now - lastPositionSaveTs < 1000) return;
-  lastPositionSaveTs = now;
-  const pos = Number.isFinite(bgMusicAudio.currentTime) ? bgMusicAudio.currentTime : savedMusicPosition;
+function unbindUnlockMusicListeners() {
+  unlockListenerAttached = false;
+  if (unlockHandlerRef) {
+    window.removeEventListener('pointerdown', unlockHandlerRef, true);
+    window.removeEventListener('touchstart', unlockHandlerRef, true);
+    window.removeEventListener('keydown', unlockHandlerRef, true);
+    unlockHandlerRef = null;
+  }
+}
+
+function bindUnlockMusicOnFirstInteraction() {
+  if (unlockListenerAttached || localStorage.getItem('burger_music_playing') === 'false') return;
+  unlockListenerAttached = true;
+  unlockHandlerRef = () => {
+    unbindUnlockMusicListeners();
+    if (localStorage.getItem('burger_music_playing') === 'false') return;
+    const track = MUSIC_TRACKS[currentTrackIndex];
+    if (!track) return;
+    if (!musicAudio || !musicAudio.src) {
+      loadMusicTrack(currentTrackIndex, true, !isSettingsOpen(), savedMusicPosition);
+    } else {
+      applyPendingSeekIfReady();
+      executePlayNow(track, !isSettingsOpen(), '🎵 Now playing');
+    }
+  };
+  window.addEventListener('pointerdown', unlockHandlerRef, { capture: true, once: true });
+  window.addEventListener('touchstart', unlockHandlerRef, { capture: true, once: true });
+  window.addEventListener('keydown', unlockHandlerRef, { capture: true, once: true });
+}
+
+export function getTrackTitleEl() {
+  return document.getElementById('musicTrackDisplay') || document.getElementById('musicTrackTitle');
+}
+export function getPlayPauseBtnEl() {
+  return document.getElementById('musicPlayPauseBtn') || document.getElementById('musicToggleBtn');
+}
+
+export function updateMusicPlayerUI() {
+  const titleEl = getTrackTitleEl();
+  const toggleBtn = getPlayPauseBtnEl();
+  const track = MUSIC_TRACKS[currentTrackIndex];
+  if (titleEl && track) {
+    titleEl.innerText = track.title;
+    titleEl.title = track.title;
+  }
+  if (toggleBtn) {
+    toggleBtn.innerText = isMusicPlaying ? '⏸' : '▶';
+    toggleBtn.title = isMusicPlaying ? 'Pause' : 'Play';
+  }
+}
+
+export function saveMusicPosition(forceTime = null) {
+  let pos = 0;
+  if (typeof forceTime === 'number' && !isNaN(forceTime) && forceTime >= 0) pos = forceTime;
+  else if (musicAudio && !isNaN(musicAudio.currentTime) && musicAudio.currentTime > 0) pos = musicAudio.currentTime;
+  else if (pendingSeekTime !== null && pendingSeekTime >= 0) pos = pendingSeekTime;
+  else pos = savedMusicPosition;
+
   savedMusicPosition = Math.max(0, pos);
   localStorage.setItem('burger_music_position', String(savedMusicPosition));
 }
 
-export function applyPendingSeekIfReady() {
-  if (pendingSeekTime === null || pendingSeekTime <= 0) return;
-  if (Number.isFinite(bgMusicAudio.duration) && bgMusicAudio.duration > 0) {
-    const target = Math.min(pendingSeekTime, Math.max(0, bgMusicAudio.duration - 0.5));
+function applyPendingSeekIfReady() {
+  if (!musicAudio || pendingSeekTime === null || pendingSeekTime <= 0) return;
+  if (musicAudio.readyState >= 1) {
+    const target = (musicAudio.duration && isFinite(musicAudio.duration))
+      ? Math.min(pendingSeekTime, Math.max(0, musicAudio.duration - 0.5))
+      : pendingSeekTime;
     try {
-      bgMusicAudio.currentTime = target;
-      savedMusicPosition = target;
-      localStorage.setItem('burger_music_position', String(target));
+      musicAudio.currentTime = Math.max(0, target);
       pendingSeekTime = null;
     } catch (e) {}
   }
 }
 
-export function loadMusicTrack(index, autoPlay = false, showToastNotify = false, seekSeconds = null) {
-  currentTrackIndex = ((index % MUSIC_PLAYLIST.length) + MUSIC_PLAYLIST.length) % MUSIC_PLAYLIST.length;
-  const track = MUSIC_PLAYLIST[currentTrackIndex];
-  if (seekSeconds !== null && seekSeconds !== undefined) {
-    pendingSeekTime = Math.max(0, Number(seekSeconds) || 0);
-    savedMusicPosition = pendingSeekTime;
-    localStorage.setItem('burger_music_position', String(savedMusicPosition));
-  }
-  bgMusicAudio.src = track.src;
-  bgMusicAudio.volume = musicVolume;
-  bgMusicAudio.load();
-  updateMusicUI();
+function executePlayNow(track, showToastNotify, toastPrefix = '🎵 Now playing') {
+  if (!musicAudio || !track) return;
+  if (readyPlayTimeout) { clearTimeout(readyPlayTimeout); readyPlayTimeout = null; }
+  pendingPlayOnReady = false;
+  applyPendingSeekIfReady();
+  musicAudio.volume = musicVolumeLevel;
 
-  if (autoPlay) {
-    bgMusicAudio.play().then(() => {
+  let playPromise;
+  try { playPromise = musicAudio.play(); } catch (e) {
+    isMusicPlaying = false;
+    localStorage.setItem('burger_music_playing', 'false');
+    updateMusicPlayerUI();
+    return;
+  }
+
+  if (playPromise && typeof playPromise.then === 'function') {
+    playPromise.then(() => {
+      unbindUnlockMusicListeners();
+      applyPendingSeekIfReady();
       isMusicPlaying = true;
-      updateMusicUI();
-      if (showToastNotify) showMusicToast(track.title, true);
-    }).catch(() => {
-      isMusicPlaying = false;
-      updateMusicUI();
+      localStorage.setItem('burger_music_playing', 'true');
+      updateMusicPlayerUI();
+      if (showToastNotify && !isSettingsOpen()) showMusicToast(track.title, toastPrefix);
+    }).catch((err) => {
+      if (!err || err.name === 'NotAllowedError' || err.name === 'AbortError') {
+        isMusicPlaying = true;
+        localStorage.setItem('burger_music_playing', 'true');
+        updateMusicPlayerUI();
+        bindUnlockMusicOnFirstInteraction();
+      } else {
+        isMusicPlaying = false;
+        localStorage.setItem('burger_music_playing', 'false');
+        updateMusicPlayerUI();
+        if (showToastNotify && !isSettingsOpen()) callHook('showToast', 'Playback unavailable', 'Check audio file or browser permissions', 'warning');
+      }
     });
   } else {
-    isMusicPlaying = false;
-    updateMusicUI();
+    unbindUnlockMusicListeners();
+    isMusicPlaying = true;
+    localStorage.setItem('burger_music_playing', 'true');
+    updateMusicPlayerUI();
+    if (showToastNotify && !isSettingsOpen()) showMusicToast(track.title, toastPrefix);
   }
 }
 
-export function stopMusicPlayback() {
-  bgMusicAudio.pause();
-  bgMusicAudio.currentTime = 0;
-  isMusicPlaying = false;
-  savedMusicPosition = 0;
-  pendingSeekTime = null;
-  localStorage.setItem('burger_music_position', '0');
-  updateMusicUI();
+function startMusicPlay(track, showToastNotify, toastPrefix = '🎵 Now playing') {
+  if (!musicAudio || !track) return;
+  musicAudio.volume = musicVolumeLevel;
+  if (pendingSeekTime !== null && pendingSeekTime > 0 && musicAudio.readyState >= 1) applyPendingSeekIfReady();
+  if (musicAudio.readyState >= 2 && pendingSeekTime === null) {
+    executePlayNow(track, showToastNotify, toastPrefix);
+    return;
+  }
+  pendingPlayOnReady = true;
+  pendingToastOnPlay = Boolean(showToastNotify);
+  pendingToastPrefix = toastPrefix;
+  if (readyPlayTimeout) clearTimeout(readyPlayTimeout);
+  readyPlayTimeout = setTimeout(() => {
+    if (pendingPlayOnReady) {
+      const shouldNotify = pendingToastOnPlay;
+      const prefix = pendingToastPrefix;
+      pendingPlayOnReady = false;
+      executePlayNow(track, shouldNotify, prefix);
+    }
+  }, 450);
+  try { musicAudio.load(); } catch (e) {}
+}
+
+function ensureMusicAudioInstance() {
+  if (!musicAudio) {
+    musicAudio = new Audio();
+    musicAudio.preload = 'auto';
+    musicAudio.loop = false;
+
+    const onMetaOrReady = () => {
+      applyPendingSeekIfReady();
+      if (pendingPlayOnReady && musicAudio.readyState >= 2) {
+        const track = MUSIC_TRACKS[currentTrackIndex];
+        const shouldNotify = pendingToastOnPlay;
+        const prefix = pendingToastPrefix;
+        pendingPlayOnReady = false;
+        if (track) executePlayNow(track, shouldNotify, prefix);
+      }
+    };
+
+    musicAudio.addEventListener('loadedmetadata', onMetaOrReady);
+    musicAudio.addEventListener('canplay', onMetaOrReady);
+    musicAudio.addEventListener('loadeddata', onMetaOrReady);
+    musicAudio.addEventListener('timeupdate', () => {
+      if (musicAudio && !musicAudio.paused && !isNaN(musicAudio.currentTime)) {
+        savedMusicPosition = musicAudio.currentTime;
+        localStorage.setItem('burger_music_position', String(savedMusicPosition));
+      }
+    });
+    musicAudio.addEventListener('ended', () => {
+      savedMusicPosition = 0;
+      pendingSeekTime = 0;
+      localStorage.setItem('burger_music_position', '0');
+      loadMusicTrack(currentTrackIndex + 1, true, !isSettingsOpen(), 0);
+    });
+    musicAudio.addEventListener('error', () => {
+      if (readyPlayTimeout) { clearTimeout(readyPlayTimeout); readyPlayTimeout = null; }
+      pendingPlayOnReady = false;
+      isMusicPlaying = false;
+      localStorage.setItem('burger_music_playing', 'false');
+      updateMusicPlayerUI();
+      const track = MUSIC_TRACKS[currentTrackIndex];
+      if (track) callHook('showToast', 'Audio load error', track.src, 'error');
+    });
+  }
+  return musicAudio;
+}
+
+export function loadMusicTrack(index, autoPlay = false, showToastNotify = false, startPosition = 0) {
+  if (MUSIC_TRACKS.length === 0) return;
+  currentTrackIndex = ((index % MUSIC_TRACKS.length) + MUSIC_TRACKS.length) % MUSIC_TRACKS.length;
+  localStorage.setItem('burger_music_track_index', String(currentTrackIndex));
+
+  const safeStart = Math.max(0, Number(startPosition) || 0);
+  savedMusicPosition = safeStart;
+  pendingSeekTime = safeStart > 0 ? safeStart : null;
+  localStorage.setItem('burger_music_position', String(safeStart));
+
+  const track = MUSIC_TRACKS[currentTrackIndex];
+  const audio = ensureMusicAudioInstance();
+  if (readyPlayTimeout) { clearTimeout(readyPlayTimeout); readyPlayTimeout = null; }
+  pendingPlayOnReady = false;
+
+  try { audio.pause(); } catch (e) {}
+  audio.src = track.src;
+  audio.volume = musicVolumeLevel;
+  audio.load();
+
+  if (autoPlay) {
+    isMusicPlaying = true;
+    localStorage.setItem('burger_music_playing', 'true');
+    updateMusicPlayerUI();
+    startMusicPlay(track, showToastNotify && !isSettingsOpen(), '🎵 Now playing');
+  } else {
+    isMusicPlaying = false;
+    localStorage.setItem('burger_music_playing', 'false');
+    updateMusicPlayerUI();
+  }
 }
 
 export function toggleMusicPlayback(showToastNotify = true) {
-  const track = MUSIC_PLAYLIST[currentTrackIndex] || MUSIC_PLAYLIST[0];
-  if (!bgMusicAudio.src) {
-    loadMusicTrack(currentTrackIndex, false, false, savedMusicPosition);
+  const track = MUSIC_TRACKS[currentTrackIndex];
+  if (!musicAudio || !musicAudio.src) {
+    loadMusicTrack(currentTrackIndex, true, showToastNotify && !isSettingsOpen(), savedMusicPosition);
+    return;
   }
-  if (isMusicPlaying) {
-    bgMusicAudio.pause();
+  if (!musicAudio.paused) {
+    if (readyPlayTimeout) { clearTimeout(readyPlayTimeout); readyPlayTimeout = null; }
+    pendingPlayOnReady = false;
+    saveMusicPosition();
+    try { musicAudio.pause(); } catch (e) {}
     isMusicPlaying = false;
-    saveMusicPositionNow(true);
-    updateMusicUI();
-    if (showToastNotify) showMusicToast(track.title, false);
+    localStorage.setItem('burger_music_playing', 'false');
+    updateMusicPlayerUI();
+    if (showToastNotify && track && !isSettingsOpen()) showMusicToast(track.title, '⏸ Paused');
   } else {
-    bgMusicAudio.volume = musicVolume;
-    applyPendingSeekIfReady();
-    bgMusicAudio.play().then(() => {
-      isMusicPlaying = true;
-      updateMusicUI();
-      if (showToastNotify) showMusicToast(track.title, true);
-    }).catch(() => {});
+    startMusicPlay(track, showToastNotify && !isSettingsOpen(), '🎵 Now playing');
   }
 }
 
 export function prevMusicTrack() {
   playSound(SOUNDS.buttons);
-  const shouldPlay = isMusicPlaying;
-  loadMusicTrack(currentTrackIndex - 1, shouldPlay, true, 0);
+  loadMusicTrack(currentTrackIndex - 1, true, !isSettingsOpen(), 0);
 }
 
 export function nextMusicTrack() {
   playSound(SOUNDS.buttons);
-  const shouldPlay = isMusicPlaying;
-  loadMusicTrack(currentTrackIndex + 1, shouldPlay, true, 0);
+  loadMusicTrack(currentTrackIndex + 1, true, !isSettingsOpen(), 0);
 }
 
-bgMusicAudio.addEventListener('loadedmetadata', () => {
-  applyPendingSeekIfReady();
-});
-
-bgMusicAudio.addEventListener('canplay', () => {
-  applyPendingSeekIfReady();
-});
-
-bgMusicAudio.addEventListener('timeupdate', () => {
-  if (!bgMusicAudio.paused && Number.isFinite(bgMusicAudio.currentTime)) {
-    savedMusicPosition = bgMusicAudio.currentTime;
-    saveMusicPositionNow(false);
-  }
-});
-
-bgMusicAudio.addEventListener('pause', () => {
-  saveMusicPositionNow(true);
-});
-
-bgMusicAudio.addEventListener('ended', () => {
+export function stopMusicPlayback() {
+  unbindUnlockMusicListeners();
+  if (readyPlayTimeout) { clearTimeout(readyPlayTimeout); readyPlayTimeout = null; }
+  pendingPlayOnReady = false;
   savedMusicPosition = 0;
-  pendingSeekTime = 0;
+  pendingSeekTime = null;
   localStorage.setItem('burger_music_position', '0');
-  const nextIdx = (currentTrackIndex + 1) % MUSIC_PLAYLIST.length;
-  loadMusicTrack(nextIdx, true, true, 0);
-});
+  if (musicAudio) {
+    try {
+      musicAudio.pause();
+      musicAudio.currentTime = 0;
+      musicAudio.removeAttribute('src');
+      musicAudio.load();
+    } catch (e) {}
+  }
+  isMusicPlaying = false;
+  localStorage.setItem('burger_music_playing', 'false');
+  updateMusicPlayerUI();
+}
 
-window.addEventListener('beforeunload', () => {
-  saveMusicPositionNow(true);
-});
+export function handleBeforeUnloadMusic() {
+  saveMusicPosition();
+  localStorage.setItem('burger_music_track_index', String(currentTrackIndex));
+  localStorage.setItem('burger_music_playing', String(isMusicPlaying));
+}
+
+export function handleVisibilityMusic() {
+  if (document.hidden) {
+    saveMusicPosition();
+  } else if (musicAudio && musicAudio.src && musicAudio.paused && !unlockListenerAttached) {
+    const shouldResume = localStorage.getItem('burger_music_playing') === 'true' || pendingPlayOnReady;
+    if (shouldResume) {
+      const track = MUSIC_TRACKS[currentTrackIndex];
+      if (track) startMusicPlay(track, false);
+    }
+  }
+}
