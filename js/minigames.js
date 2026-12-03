@@ -852,15 +852,3 @@ export function restoreActiveMinigameIfNeeded() {
 registerHook('isMinigameActive', isMinigameActive);
 registerHook('tryStartStationMinigame', tryStartStationMinigame);
 registerHook('abortMinigameOnReset', abortMinigameOnReset);
-```[cite: 19]
-
-### Как проверить
-1. Замени текущий `minigames.js` этим кодом и обнови страницу в браузере (`Ctrl+F5`).
-2. Проверь консоль (`F12`) — синтаксических ошибок по `minigames.js` быть не должно.
-3. Успешно пройди мини-игру на грилле для яйца и убедись, что финальный спрайт в окне мини-игры меняется на пожаренное яйцо (`fried-egg.png`)[cite: 19, 20].
-
-<ElicitationsGroup message="Если после замены что-то нужно уточнить:">
-  <Elicitation label="Яйцо всё ещё сырое" query="После замены minigames.js спрайт яйца при успехе всё равно остался сырым, вот фрагмент config.js для яйца."/>
-  <Elicitation label="Другая ошибка в консоли" query="После обновления страницы в консоли появилась ошибка: "/>
-  <Elicitation label="Поправить другой файл" query="С мини-игрой всё ок, нужно поправить другой файл проекта: "/>
-</ElicitationsGroup>
