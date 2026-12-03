@@ -1,9 +1,11 @@
 import {
   ITEM_PRICES,
+  SHOP_ITEMS,
   UPGRADES_CONFIG,
   REGULAR_RECIPES,
   SECRET_ACHIEVEMENTS,
-  SIMPLE_QUESTS_POOL
+  SIMPLE_QUESTS_POOL,
+  ITEM_IMAGES
 } from './config.js';
 import {
   state,
@@ -21,7 +23,7 @@ import {
   saveBoardState,
   saveSinkState,
   updateMoneyDisplay,
-  updatePinnedWidget,
+  updateMoneyPopupPosition,
   showToast
 } from './state.js';
 import {
@@ -38,6 +40,7 @@ import {
   setCurrentTrackIndex,
   setSavedMusicPosition,
   setPendingSeekTime,
+  musicToastEl,
   positionMusicToast
 } from './audio.js';
 import {
@@ -80,22 +83,18 @@ import {
   renderRecipesModal,
   renderQuestsModal,
   updateShopBalanceHeader,
+  updatePinnedWidget,
   updateAchievementsBadge,
   updateQuestsBadge,
+  initDailyQuests,
   trackQuestProgress,
   checkSpecialCombos,
+  startTutorial,
   endTutorial,
   showWelcomeModalIfNeeded,
   initModalsAndSettings,
   resetModalsUiState
 } from './modals.js';
-import {
-  isMinigamesDisabled,
-  setMinigamesDisabled,
-  restoreActiveMinigameIfNeeded,
-  clearActiveMinigameState,
-  handleMinigameKeyDown
-} from './minigames.js';
 
 function syncSlotsAfterUpgradeChange(upgradeId) {
   if (upgradeId === 'extra_slots') {
@@ -182,7 +181,7 @@ window.changeQty = (id, delta) => {
 
 window.buyAllSelectedShopItems = () => {
   const buyAllBtn = document.getElementById('shopBuyAllBtn');
-  if (buyAllBtn?.disabled || buyAllBtn?.dataset.isUpgradesTab === 'true') return;
+  if (buyAllBtn?.dataset.isUpgradesTab === 'true') return;
 
   let grandTotal = 0;
   const itemsToBuy = [];
@@ -322,14 +321,6 @@ export function updateSpeedButtonsUI(speed) {
   });
 }
 
-function syncMinigamesToggleUI() {
-  const toggleBtn = document.getElementById('toggleMinigamesBtn');
-  if (!toggleBtn) return;
-  const disabled = isMinigamesDisabled();
-  toggleBtn.innerText = disabled ? 'Off (Disabled)' : 'On (Enabled)';
-  toggleBtn.classList.toggle('active', !disabled);
-}
-
 export function applyGameMode(mode) {
   const previousMode = state.currentGameMode;
   state.currentGameMode = mode;
@@ -400,30 +391,10 @@ export function applyGameMode(mode) {
   } else {
     stopIndecisiveDiceLoop();
   }
-
-  restoreActiveMinigameIfNeeded();
 }
 
 export function initAppControllers() {
   initModalsAndSettings();
-  syncMinigamesToggleUI();
-  restoreActiveMinigameIfNeeded();
-
-  document.addEventListener('keydown', (e) => {
-    handleMinigameKeyDown(e);
-  }, true);
-
-  document.getElementById('openSettingsBtn')?.addEventListener('click', () => {
-    syncMinigamesToggleUI();
-  });
-
-  document.getElementById('toggleMinigamesBtn')?.addEventListener('click', () => {
-    playSound(SOUNDS.buttons);
-    const nextDisabled = !isMinigamesDisabled();
-    setMinigamesDisabled(nextDisabled);
-    syncMinigamesToggleUI();
-    showToast('Mini-Games', nextDisabled ? 'Mini-games disabled' : 'Mini-games enabled', 'success');
-  });
 
   document.getElementById('modeSandboxBtn')?.addEventListener('click', () => applyGameMode('sandbox'));
   document.getElementById('modeCasualBtn')?.addEventListener('click', () => applyGameMode('casual'));
@@ -513,11 +484,9 @@ export function initAppControllers() {
       'burger_money',
       'burger_ingredient_stock',
       'burger_dirty_stock',
-      'burger_glowing_stock',
       'burger_grill_slots',
       'burger_board_slots',
       'burger_sink_slots',
-      'burger_active_minigame',
       'current_active_order',
       'time_until_next_order',
       'burger_daily_quests',
@@ -530,7 +499,6 @@ export function initAppControllers() {
       'burger_game_mode',
       'burger_mode_speeds',
       'burger_current_screen',
-      'burger_minigames_disabled',
       'has_seen_welcome',
       'burgerMakerTutorialCompleted',
       'pinned_burger',
@@ -543,9 +511,6 @@ export function initAppControllers() {
       'seen_achievements_badge'
     ].forEach(k => localStorage.removeItem(k));
 
-    clearActiveMinigameState();
-    setMinigamesDisabled(false);
-    syncMinigamesToggleUI();
     state.unlockedAchievements = {};
     state.pinnedBurger = null;
     state.currentActiveOrder = null;
@@ -636,9 +601,24 @@ export function initAppControllers() {
     localStorage.setItem('burgerMakerTutorialCompleted', 'true');
     document.getElementById('welcomeModal')?.classList.remove('open');
     document.body.classList.remove('modal-open');
+    startTutorial();
   });
 
+  document.getElementById('openTutorialFromSettingsBtn')?.addEventListener('click', () => {
+    playSound(SOUNDS.buttons);
+    document.getElementById('settingsModal')?.classList.remove('open');
+    document.body.classList.remove('modal-open');
+    startTutorial();
+  });
   document.getElementById('tutorialSkipBtn')?.addEventListener('click', () => {
+    playSound(SOUNDS.buttons);
+    endTutorial();
+  });
+  document.getElementById('tutorialNextBtn')?.addEventListener('click', () => {
+    playSound(SOUNDS.buttons);
+    endTutorial();
+  });
+  document.getElementById('tutorialPrevBtn')?.addEventListener('click', () => {
     playSound(SOUNDS.buttons);
     endTutorial();
   });
@@ -647,749 +627,783 @@ export function initAppControllers() {
 registerHook('initDailyQuests', ensureDailyQuestsCurrent);
 registerHook('rebuildDailyQuestsForToday', rebuildDailyQuestsForToday);
 registerHook('unlockAchievement', unlockAchievement);
-```[cite: 57]
 
-#### `minigames.js` (исправленная версия из `minigames_2.js` с очисткой обработчиков губки)
-
-```javascript
-import { GRILLABLE_ITEMS, BOARD_PRODUCE_ITEMS, SINK_WASHABLE_ITEMS } from './config.js';
+split_output/modals
+import {
+  ITEM_PRICES,
+  SHOP_ITEMS,
+  UPGRADES_CONFIG,
+  REGULAR_RECIPES,
+  SECRET_ACHIEVEMENTS,
+  ITEM_IMAGES
+} from './config.js';
 import {
   state,
-  callHook,
-  getModeKey,
-  getOrderMultiplier,
-  saveGrillState,
-  saveBoardState,
-  saveSinkState,
-  showToast
+  registerHook,
+  getUpgradeLevel,
+  getQuestRewardMultiplier,
+  updateMoneyPopupPosition
 } from './state.js';
-import { SOUNDS, playSound } from './audio.js';
+import {
+  SOUNDS,
+  playSound,
+  musicToastEl,
+  positionMusicToast
+} from './audio.js';
+import {
+  switchScreen,
+  setupWheelScrollForContainer
+} from './assembly.js';
 
-const MINIGAME_STORAGE_BASE = 'burger_active_minigame';
-const MINIGAME_CHANCE = 0.20;
-const SAFETY_TIMEOUT_MS = 30000;
-const FEEDBACK_DELAY_MS = 1400;
+let activeInventoryTab = 'all';
+let activeShopTab = 'all';
+let activeRecipeCategory = 'all';
+let pinnedFadeTimer = null;
+let currentTutorialStep = 0;
+let mobileTutorialInitialScreen = null;
 
-let activeSession = null;
-let rafId = null;
-let safetyTimerId = null;
-let feedbackTimerId = null;
-let lastFrameTs = 0;
-let cleanupSinkListeners = null;
-
-function getStorageKey() {
-  return getModeKey(MINIGAME_STORAGE_BASE);
+export function resetModalsUiState() {
+  activeInventoryTab = 'all';
+  activeShopTab = 'all';
+  activeRecipeCategory = 'all';
+  currentTutorialStep = 0;
+  mobileTutorialInitialScreen = null;
+  if (pinnedFadeTimer) {
+    clearTimeout(pinnedFadeTimer);
+    pinnedFadeTimer = null;
+  }
 }
 
-export function isMinigamesDisabled() {
-  return localStorage.getItem('burger_minigames_disabled') === 'true';
-}
+function normalizeSingleUpgradesTabInContainer(containerSelector, switchFnName, activeTabRef) {
+  const tabsContainer = document.querySelector(containerSelector);
+  if (!tabsContainer) return;
+  const allTabs = Array.from(tabsContainer.querySelectorAll('.recipe-tab'));
+  const upgradeTabs = allTabs.filter(t =>
+    ['upgrades', 'upgrade'].includes((t.dataset.tab || t.textContent || '').trim().toLowerCase())
+  );
 
-export function setMinigamesDisabled(disabled) {
-  localStorage.setItem('burger_minigames_disabled', disabled ? 'true' : 'false');
-}
-
-export function isMinigameActive() {
-  return Boolean(activeSession);
-}
-
-export function isMinigamePausingTimers() {
-  return Boolean(activeSession && !activeSession.isFinishing);
-}
-
-function getSlotByRef(station, slotIndex) {
-  if (station === 'grill') return state.grillSlots[slotIndex] || null;
-  if (station === 'board') return state.boardSlots[slotIndex] || null;
-  if (station === 'sink') return state.sinkSlots[slotIndex] || null;
-  return null;
-}
-
-function saveStationByRef(station) {
-  if (station === 'grill') saveGrillState();
-  else if (station === 'board') saveBoardState();
-  else if (station === 'sink') saveSinkState();
-}
-
-function getParticleColorForProduce(produceKey) {
-  const palette = {
-    champignons: '#d7ccc8',
-    lettuce: '#7cb342',
-    tomato: '#e53935',
-    pickles: '#689f38',
-    'red-onion': '#ab47bc',
-    'white-onion': '#fffde7',
-    cheese: '#ffb300'
-  };
-  return palette[produceKey] || '#ffb300';
-}
-
-function createSessionObject(station, slotIndex, extra = {}) {
-  const now = Date.now();
-  return {
-    id: `${station}_${slotIndex}_${now}_${Math.random().toString(36).slice(2, 7)}`,
-    station,
-    slotIndex,
-    startedAt: now,
-    elapsedMs: 0,
-    isFinishing: false,
-    outcome: null,
-    cursorPos: 0.15,
-    cursorDir: 1,
-    greenStart: 0.36,
-    greenEnd: 0.64,
-    taps: 0,
-    targetTaps: 10,
-    boardDurationMs: 5000,
-    sinkDurationMs: 10000,
-    spots: [],
-    ...extra
-  };
-}
-
-function generateSinkSpots() {
-  const spots = [];
-  for (let i = 0; i < 5; i++) {
-    const angle = (i / 5) * Math.PI * 2 + (Math.random() * 0.4 - 0.2);
-    const radius = 16 + Math.random() * 14;
-    spots.push({
-      id: `spot_${i}`,
-      x: 50 + Math.cos(angle) * radius,
-      y: 50 + Math.sin(angle) * radius,
-      baseRadius: 15 + Math.random() * 4,
-      progress: 0
+  if (upgradeTabs.length === 0) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'recipe-tab';
+    btn.dataset.tab = 'upgrades';
+    btn.textContent = 'Upgrades';
+    btn.onclick = () => window[switchFnName]('upgrades');
+    tabsContainer.appendChild(btn);
+  } else {
+    upgradeTabs.forEach((btn, idx) => {
+      if (idx > 0) {
+        btn.remove();
+        return;
+      }
+      btn.setAttribute('type', 'button');
+      btn.dataset.tab = 'upgrades';
+      btn.textContent = 'Upgrades';
+      btn.onclick = () => window[switchFnName]('upgrades');
     });
   }
-  return spots;
+
+  const currentActive = typeof activeTabRef === 'function' ? activeTabRef() : activeTabRef;
+  tabsContainer.querySelectorAll('.recipe-tab').forEach(t => {
+    if (!t.dataset.tab) t.dataset.tab = (t.textContent || '').trim().toLowerCase();
+    t.classList.toggle('active', t.dataset.tab === currentActive);
+  });
 }
 
-function saveActiveMinigameState() {
-  if (!activeSession || activeSession.isFinishing) {
-    localStorage.removeItem(getStorageKey());
+function formatUpgradeSubline(upg, lv) {
+  const isMax = lv >= upg.maxLevel;
+  const desc = upg.descriptions[lv] || upg.descriptions[upg.maxLevel] || '';
+  const priceText = isMax ? 'MAX' : `$${(upg.prices[lv + 1] ?? 0).toFixed(2)}`;
+  return `<p class="upgrade-desc-text"><span style="color:#ffd54f; font-weight:600;">${priceText}</span> <span style="color:#8e8e8e;">|</span> <span style="color:#a6a6a6;">${desc}</span></p>`;
+}
+
+window.switchInventoryTab = (tab) => {
+  activeInventoryTab = tab;
+  normalizeSingleUpgradesTabInContainer('#inventoryTabs', 'switchInventoryTab', () => activeInventoryTab);
+  renderInventoryModal();
+};
+
+export function renderInventoryModal() {
+  const body = document.getElementById('inventoryModalBody');
+  if (!body) return;
+  normalizeSingleUpgradesTabInContainer('#inventoryTabs', 'switchInventoryTab', () => activeInventoryTab);
+
+  let searchInput = document.getElementById('inventorySearchInput');
+  const searchTerm = searchInput ? searchInput.value.toLowerCase().trim() : '';
+  if (!searchInput) {
+    const tabsContainer = document.getElementById('inventoryTabs');
+    if (tabsContainer) {
+      searchInput = document.createElement('input');
+      searchInput.id = 'inventorySearchInput';
+      searchInput.className = 'modal-search-input';
+      searchInput.placeholder = 'Search inventory...';
+      searchInput.oninput = () => renderInventoryModal();
+      tabsContainer.parentNode.insertBefore(searchInput, tabsContainer.nextSibling);
+    }
+  }
+
+  let cardsHtml = '';
+  if (activeInventoryTab === 'upgrades') {
+    Object.values(UPGRADES_CONFIG)
+      .filter(u => u.name.toLowerCase().includes(searchTerm))
+      .forEach(upg => {
+        const lv = getUpgradeLevel(upg.id);
+        const minusBtn = state.currentGameMode === 'sandbox' && lv > 0
+          ? `<button class="btn-downgrade-sandbox" title="Lower level (Sandbox)" onclick="window.downgradeUpgradeFromBackpack('${upg.id}')">−</button>`
+          : '';
+        cardsHtml += `<div class="inventory-item-card"><div class="inventory-item-info"><div class="upgrade-emoji-icon">${upg.icon}</div><div class="inventory-item-details"><h4>${upg.name}</h4>${formatUpgradeSubline(upg, lv)}</div></div><div class="inventory-right-group">${minusBtn}<button class="btn-buy-more" onclick="window.openShopForCategory('upgrades')">Shop</button><div class="upgrade-level-badge">${lv}/${upg.maxLevel}</div></div></div>`;
+      });
+  } else {
+    SHOP_ITEMS
+      .filter(item => (activeInventoryTab === 'all' || item.category === activeInventoryTab) && item.name.toLowerCase().includes(searchTerm))
+      .forEach(item => {
+        const stockVal = state.currentGameMode === 'sandbox' ? '∞' : (state.ingredientStock[item.id] ?? 0);
+        cardsHtml += `<div class="inventory-item-card"><div class="inventory-item-info"><img src="${item.image}" alt="${item.name}"><div class="inventory-item-details"><h4>${item.name}</h4></div></div><div class="inventory-right-group"><button class="btn-buy-more" onclick="window.openShopForCategory('${item.category}')">Buy more</button><div class="inventory-count-badge">${stockVal}</div></div></div>`;
+      });
+  }
+
+  let listContainer = body.querySelector('.inventory-list-container');
+  if (!listContainer) {
+    listContainer = document.createElement('div');
+    listContainer.className = 'inventory-list-container';
+    listContainer.style.cssText = 'display:flex; flex-direction:column; gap:8px; min-height: 280px;';
+    body.appendChild(listContainer);
+  }
+  listContainer.innerHTML = cardsHtml;
+}
+
+window.openShopForCategory = (category) => {
+  playSound(SOUNDS.buttons);
+  const inventoryModal = document.getElementById('inventoryModal');
+  const shopModal = document.getElementById('shopModal');
+  inventoryModal?.classList.remove('open');
+  updateShopBalanceHeader();
+  window.switchShopTab(category);
+  shopModal?.classList.add('open');
+  document.body.classList.add('modal-open');
+};
+
+window.switchShopTab = (tab) => {
+  activeShopTab = tab;
+  normalizeSingleUpgradesTabInContainer('#shopTabs', 'switchShopTab', () => activeShopTab);
+  renderShopModal();
+};
+
+export function renderShopModal() {
+  const body = document.getElementById('shopModalBody');
+  if (!body) return;
+  normalizeSingleUpgradesTabInContainer('#shopTabs', 'switchShopTab', () => activeShopTab);
+
+  let searchInput = document.getElementById('shopSearchInput');
+  const searchTerm = searchInput ? searchInput.value.toLowerCase().trim() : '';
+  if (!searchInput) {
+    const tabsContainer = document.getElementById('shopTabs');
+    if (tabsContainer) {
+      searchInput = document.createElement('input');
+      searchInput.id = 'shopSearchInput';
+      searchInput.className = 'modal-search-input';
+      searchInput.placeholder = 'Search shop items...';
+      searchInput.oninput = () => renderShopModal();
+      tabsContainer.parentNode.insertBefore(searchInput, tabsContainer.nextSibling);
+    }
+  }
+
+  let cardsHtml = '';
+  if (activeShopTab === 'upgrades') {
+    Object.values(UPGRADES_CONFIG)
+      .filter(u => u.name.toLowerCase().includes(searchTerm))
+      .forEach(upg => {
+        const lv = getUpgradeLevel(upg.id);
+        const isMax = lv >= upg.maxLevel;
+        const minusBtn = state.currentGameMode === 'sandbox' && lv > 0
+          ? `<button class="btn-downgrade-sandbox" title="Lower level (Sandbox)" onclick="window.downgradeUpgradeSandbox('${upg.id}')">−</button>`
+          : '';
+        const actionBtn = isMax
+          ? `<span class="upgrade-max-box">MAX</span>`
+          : `<button class="upgrade-action-btn" onclick="window.buyUpgrade('${upg.id}')">Buy</button>`;
+        cardsHtml += `<div class="shop-item-card"><div class="shop-item-info"><div class="upgrade-emoji-icon">${upg.icon}</div><div class="shop-item-details"><h4>${upg.name}</h4>${formatUpgradeSubline(upg, lv)}</div></div><div class="shop-buy-group" style="gap: 6px;">${minusBtn}${actionBtn}<div class="upgrade-level-badge">${lv}/${upg.maxLevel}</div></div></div>`;
+      });
+  } else {
+    SHOP_ITEMS
+      .filter(item => (activeShopTab === 'all' || item.category === activeShopTab) && item.name.toLowerCase().includes(searchTerm))
+      .forEach(item => {
+        const unitPrice = ITEM_PRICES[item.id] || 1;
+        const stockDisplay = state.currentGameMode === 'sandbox' ? '∞' : (state.ingredientStock[item.id] ?? 0);
+        const existingQty = document.getElementById(`qty-${item.id}`)?.value || '0';
+        cardsHtml += `<div class="shop-item-card"><div class="shop-item-info"><img src="${item.image}" alt="${item.name}"><div class="shop-item-details"><h4>${item.name}</h4><p>$${unitPrice.toFixed(2)} each | Stock: ${stockDisplay}</p></div></div><div class="shop-buy-group"><div class="shop-total-price" id="total-${item.id}">$0.00</div><button class="shop-qty-btn" onclick="window.changeQty('${item.id}', -1)">-</button><input type="number" inputmode="numeric" min="0" max="100" value="${existingQty}" id="qty-${item.id}" class="shop-qty-input" data-id="${item.id}" oninput="window.updateItemTotal('${item.id}'); window.updateShopBuyAllTotal();"><button class="shop-qty-btn" onclick="window.changeQty('${item.id}', 1)">+</button></div></div>`;
+      });
+  }
+
+  let listContainer = body.querySelector('.shop-list-container');
+  if (!listContainer) {
+    listContainer = document.createElement('div');
+    listContainer.className = 'shop-list-container';
+    listContainer.style.cssText = 'display:flex; flex-direction:column; gap:8px; min-height: 280px;';
+    body.appendChild(listContainer);
+  }
+  listContainer.innerHTML = cardsHtml;
+
+  if (activeShopTab !== 'upgrades') {
+    SHOP_ITEMS.forEach(item => {
+      if (document.getElementById(`total-${item.id}`)) window.updateItemTotal(item.id);
+    });
+  }
+  window.updateShopBuyAllTotal();
+}
+
+window.updateShopBuyAllTotal = () => {
+  const buyAllBtn = document.getElementById('shopBuyAllBtn');
+  if (!buyAllBtn) return;
+  if (activeShopTab === 'upgrades') {
+    buyAllBtn.dataset.isUpgradesTab = 'true';
+    buyAllBtn.innerText = 'Buy All ($0.00)';
+    buyAllBtn.disabled = true;
     return;
   }
-  const payload = {
-    ...activeSession,
-    savedAt: Date.now()
-  };
-  localStorage.setItem(getStorageKey(), JSON.stringify(payload));
-}
+  buyAllBtn.dataset.isUpgradesTab = 'false';
+  let grandTotal = 0;
+  document.querySelectorAll('.shop-qty-input').forEach(input => {
+    grandTotal += (ITEM_PRICES[input.getAttribute('data-id')] || 1) * (parseInt(input.value, 10) || 0);
+  });
+  buyAllBtn.innerText = `Buy All ($${grandTotal.toFixed(2)})`;
+  buyAllBtn.disabled = grandTotal <= 0;
+};
 
-export function clearActiveMinigameState() {
-  localStorage.removeItem(getStorageKey());
-}
-
-export function tryTriggerMinigame(station, slotIndex) {
-  if (activeSession || isMinigamesDisabled()) return false;
-  if (Math.random() >= MINIGAME_CHANCE) return false;
-
-  const slot = getSlotByRef(station, slotIndex);
-  if (!slot) return false;
-
-  if (station === 'grill') {
-    const start = 0.22 + Math.random() * 0.44;
-    const width = 0.24 + Math.random() * 0.08;
-    activeSession = createSessionObject('grill', slotIndex, {
-      cursorPos: 0.08,
-      cursorDir: 1,
-      greenStart: start,
-      greenEnd: Math.min(0.92, start + width)
-    });
-  } else if (station === 'board') {
-    activeSession = createSessionObject('board', slotIndex, {
-      taps: 0,
-      targetTaps: 10,
-      boardDurationMs: 5000
-    });
-  } else if (station === 'sink') {
-    activeSession = createSessionObject('sink', slotIndex, {
-      sinkDurationMs: 10000,
-      spots: generateSinkSpots()
-    });
+export function updateShopBalanceHeader() {
+  let badge = document.getElementById('shopBalanceBadge');
+  if (!badge) {
+    const h3 = document.querySelector('#shopModal .modal-header h3');
+    if (h3) {
+      badge = document.createElement('span');
+      badge.id = 'shopBalanceBadge';
+      badge.className = 'shop-balance-badge';
+      h3.appendChild(badge);
+    }
+  }
+  if (!badge) return;
+  if (state.currentGameMode === 'sandbox') {
+    badge.innerText = '($∞)';
+    badge.className = 'shop-balance-badge positive';
   } else {
-    return false;
+    badge.innerText = `($${state.playerMoney.toFixed(2)})`;
+    badge.className = 'shop-balance-badge ' + (state.playerMoney > 0 ? 'positive' : state.playerMoney === 0 ? 'zero' : 'negative');
   }
-
-  saveActiveMinigameState();
-  mountMinigameOverlay();
-  startMinigameLoops();
-  return true;
 }
 
-export function restoreActiveMinigameIfNeeded() {
-  if (activeSession) return;
-  const raw = localStorage.getItem(getStorageKey());
-  if (!raw) return;
+export function checkSpecialCombos() {
+  if (!state.currentBurger.length) return;
+  const achIds = state.currentBurger.map(i => (i.isRaw && i.rawId ? i.rawId : i.id));
+  SECRET_ACHIEVEMENTS.forEach(ach => {
+    if (ach.ids.length > 0 && achIds.length === ach.ids.length && achIds.every((v, idx) => v === ach.ids[idx])) {
+      window.unlockAchievement?.(ach);
+    }
+  });
+}
 
-  try {
-    const parsed = JSON.parse(raw);
-    if (!parsed || !parsed.station || typeof parsed.slotIndex !== 'number') {
-      localStorage.removeItem(getStorageKey());
+function itemMatchesRecipeCategory(item, cat) {
+  if (cat === 'all') return true;
+  const ids = item.ids;
+  const hasBeef = ids.includes('beef-patty');
+  const hasChicken = ids.includes('chicken-patty');
+  const hasFish = ids.includes('fish-patty');
+  const hasHashbrown = ids.includes('hashbrown');
+  const hasEgg = ids.includes('fried-egg');
+  const hasBacon = ids.includes('fried-bacon');
+  if (cat === 'beef') return (item.category === 'beef' || hasBeef) && !hasChicken && !hasFish;
+  if (cat === 'chicken') return item.category === 'chicken' || hasChicken;
+  if (cat === 'fish') return item.category === 'fish' || hasFish;
+  if (cat === 'hashbrown') return hasHashbrown && !hasBeef && !hasChicken && !hasFish && !hasEgg;
+  if (cat === 'egg') return hasEgg && !hasBeef && !hasChicken && !hasFish && !hasHashbrown;
+  if (cat === 'vegetarian') return !hasBeef && !hasChicken && !hasFish && !hasBacon;
+  if (cat === 'vegan') return !ids.some(id => ['beef-patty', 'chicken-patty', 'fish-patty', 'fried-egg', 'fried-bacon', 'cheese', 'mayo', 'spicy'].includes(id));
+  if (cat === 'secret') return SECRET_ACHIEVEMENTS.some(ach => (ach.title === item.name || ach.title === item.title) && state.unlockedAchievements[ach.id]);
+  return item.category === cat;
+}
+
+window.switchRecipeCategory = (cat, savedScroll = null) => {
+  activeRecipeCategory = cat;
+  renderRecipesModal(savedScroll);
+};
+
+export function renderRecipesModal(savedScroll = null) {
+  const body = document.getElementById('recipesModalBody');
+  if (!body) return;
+  if (body.dataset.initialized !== 'true') {
+    body.dataset.initialized = 'true';
+    body.innerHTML = `<div class="recipe-tabs" id="recipe-cats-container"></div><input type="text" id="recipesSearchInput" class="modal-search-input" placeholder="Search recipes..."><div class="recipe-list-container" style="display:flex; flex-direction:column; gap:8px; min-height: 280px;"></div>`;
+    document.getElementById('recipesSearchInput')?.addEventListener('input', () => renderRecipesModal());
+  }
+
+  const tabsEl = document.getElementById('recipe-cats-container');
+  const actualScroll = savedScroll !== null ? savedScroll : (tabsEl ? tabsEl.scrollLeft : 0);
+  const cats = [
+    { id: 'all', label: 'All' },
+    { id: 'beef', label: 'Beef' },
+    { id: 'chicken', label: 'Chicken' },
+    { id: 'fish', label: 'Fish' },
+    { id: 'hashbrown', label: 'Hashbrown' },
+    { id: 'egg', label: 'Egg' },
+    { id: 'vegetarian', label: 'Vegetarian' },
+    { id: 'vegan', label: 'Vegan' },
+    { id: 'secret', label: 'Secret' }
+  ];
+  if (tabsEl) {
+    tabsEl.innerHTML = cats.map(c => `<button class="recipe-tab ${activeRecipeCategory === c.id ? 'active' : ''}" onclick="window.handleTabClick('switchRecipeCategory', '${c.id}')">${c.label}</button>`).join('');
+    setupWheelScrollForContainer(tabsEl);
+    tabsEl.scrollLeft = actualScroll;
+  }
+
+  const searchTerm = (document.getElementById('recipesSearchInput')?.value || '').toLowerCase().trim();
+  const combined = [
+    ...REGULAR_RECIPES.map(r => ({ ...r, isSecret: false })),
+    ...SECRET_ACHIEVEMENTS.map(a => ({ ...a, name: a.title, isSecret: true }))
+  ];
+  const itemsHtml = combined
+    .filter(item => (!item.isSecret || state.unlockedAchievements[item.id]) && itemMatchesRecipeCategory(item, activeRecipeCategory) && item.name.toLowerCase().includes(searchTerm))
+    .map(item => {
+      const icons = (item.ids || []).map(id => ITEM_IMAGES[id] ? `<img src="${ITEM_IMAGES[id]}">` : '').join('');
+      const pinBtn = item.ids?.length ? `<button class="btn-pin ${state.pinnedBurger?.name === item.name ? 'pinned' : ''}" onclick="window.pinRecipe('${item.name}')">📌</button>` : '';
+      return `<div class="recipe-card"><div class="recipe-info"><h4>${item.name}</h4><div class="recipe-visual">${icons}</div></div>${pinBtn}</div>`;
+    }).join('');
+
+  const listContainer = body.querySelector('.recipe-list-container');
+  if (listContainer) listContainer.innerHTML = itemsHtml;
+}
+
+export function updatePinnedWidget() {
+  const widget = document.getElementById('pinnedRecipeWidget');
+  const container = document.getElementById('pinnedIngredientsContainer');
+  if (!widget || !container) return;
+  if (state.pinnedBurger) {
+    container.innerHTML = '';
+    let labelEl = widget.querySelector('.pinned-recipe-title');
+    if (!labelEl) {
+      labelEl = document.createElement('div');
+      labelEl.className = 'pinned-recipe-title';
+      widget.appendChild(labelEl);
+    }
+    labelEl.innerText = state.pinnedBurger.name;
+    widget.onclick = (e) => {
+      if (e.target.id === 'unpinBtn' || e.target.closest('#unpinBtn')) return;
+      if (labelEl.classList.contains('show-title')) {
+        labelEl.classList.remove('show-title');
+        clearTimeout(pinnedFadeTimer);
+        return;
+      }
+      labelEl.classList.add('show-title');
+      clearTimeout(pinnedFadeTimer);
+      pinnedFadeTimer = setTimeout(() => labelEl.classList.remove('show-title'), 2000);
+    };
+    state.pinnedBurger.ids.forEach(id => {
+      if (ITEM_IMAGES[id]) {
+        const img = document.createElement('img');
+        img.src = ITEM_IMAGES[id];
+        container.appendChild(img);
+      }
+    });
+    widget.classList.add('active');
+    const unpinBtn = document.getElementById('unpinBtn');
+    if (unpinBtn) {
+      unpinBtn.onclick = (e) => {
+        e.stopPropagation();
+        state.pinnedBurger = null;
+        localStorage.removeItem('pinned_burger');
+        updatePinnedWidget();
+        renderRecipesModal();
+      };
+    }
+  } else {
+    widget.classList.remove('active');
+  }
+  updateMoneyPopupPosition();
+}
+
+export function updateAchievementsBadge() {
+  const badge = document.getElementById('achievementsBadge');
+  if (!badge) return;
+  const isSeen = localStorage.getItem('seen_achievements_badge') === 'true';
+  badge.style.display = (Object.keys(state.unlockedAchievements).length > 0 && !isSeen) ? 'block' : 'none';
+}
+
+export function initDailyQuests() {
+  window.ensureDailyQuestsCurrent?.();
+}
+
+export function trackQuestProgress(type, amount = 1) {
+  initDailyQuests();
+  let updated = false;
+  state.dailyQuestsData.quests.forEach(q => {
+    if (q.type === type && !q.completed) {
+      q.current = Math.min(q.target, q.current + amount);
+      if (q.current >= q.target) {
+        q.completed = true;
+        playSound(SOUNDS.complete);
+        window.showToast?.('Quest Completed!', `"${q.title}" is ready to claim!`, 'success');
+      }
+      updated = true;
+    }
+  });
+  if (updated) {
+    window.saveQuestsState?.();
+    renderQuestsModal();
+  }
+}
+
+export function updateQuestsBadge() {
+  initDailyQuests();
+  const badge = document.getElementById('questsBadge');
+  if (badge) badge.style.display = state.dailyQuestsData.quests.some(q => q.completed && !q.claimed) ? 'block' : 'none';
+}
+
+export function updateQuestsResetTimer() {
+  const timerEl = document.getElementById('questsResetTimer');
+  if (!timerEl) return;
+  const now = new Date();
+  const kzNow = new Date(now.getTime() + (now.getTimezoneOffset() * 60000) + (5 * 3600000));
+  const kzMidnight = new Date(kzNow);
+  kzMidnight.setHours(24, 0, 0, 0);
+  const diffSec = Math.floor((kzMidnight - kzNow) / 1000);
+  if (diffSec <= 0) {
+    window.rebuildDailyQuestsForToday?.();
+    renderQuestsModal();
+    return;
+  }
+  timerEl.innerText = `${String(Math.floor(diffSec / 3600)).padStart(2, '0')}:${String(Math.floor((diffSec % 3600) / 60)).padStart(2, '0')}:${String(diffSec % 60).padStart(2, '0')}`;
+}
+
+export function renderQuestsModal() {
+  initDailyQuests();
+  const body = document.getElementById('questsListBody');
+  if (!body) return;
+  body.innerHTML = '';
+  const mult = getQuestRewardMultiplier();
+  state.dailyQuestsData.quests.forEach((q, index) => {
+    const scaledReward = q.isPlaceholder ? q.reward : Math.round(q.reward * mult * 100) / 100;
+    if (q.isPlaceholder) {
+      body.innerHTML += `<div class="quest-card" style="opacity:0.6;"><div class="quest-header"><span class="quest-title">🔒 Hard Daily Quest</span><span class="quest-reward">$${scaledReward.toFixed(2)}</span></div><p style="font-size:0.75rem;">Coming soon.</p></div>`;
       return;
     }
-    const slot = getSlotByRef(parsed.station, parsed.slotIndex);
-    if (!slot) {
-      localStorage.removeItem(getStorageKey());
-      return;
+    const card = document.createElement('div');
+    card.className = `quest-card ${q.completed ? 'completed' : ''}`;
+    card.innerHTML = `<div class="quest-header"><span class="quest-title">${q.title}</span><span class="quest-reward">+$${scaledReward.toFixed(2)}</span></div><div class="quest-progress-info"><span>Progress</span><span>${q.current} / ${q.target}</span></div><div class="quest-progress-track"><div class="quest-progress-fill" style="width: ${Math.min(100, (q.current / q.target) * 100)}%"></div></div><button class="btn-claim-reward" ${q.claimed || !q.completed ? 'disabled' : ''} onclick="window.claimQuestReward(${index})">${q.claimed ? 'Claimed ✔' : 'Claim Reward'}</button>`;
+    body.appendChild(card);
+  });
+}
+
+const tutorialSteps = [
+  { title: 'Assembly Screen', text: 'This is your main workplace where you assemble orders or create your own burgers.', screen: 'assembly', getElement: () => document.getElementById('centerStage') },
+  { title: 'Ingredients Menu', text: 'Here you can select which ingredients you want to put in your burger.', screen: 'assembly', getElement: () => document.getElementById('rightPanel') },
+  { title: 'Layers Panel', text: 'Here you can see all current layers of your burger, reorder them, or remove individual items.', screen: 'assembly', getElement: () => document.getElementById('leftPanel') },
+  { title: 'Wallet', text: 'It shows your current balance. Serve orders and try not to get fined!', screen: 'assembly', getElement: () => document.getElementById('walletWidget') },
+  { title: 'Bottom Actions Menu', text: 'On the lower menu, you have buttons for recipes, shop, inventory, achievements, order controls, eat, serve, squeeze, bin, PNG export and settings.', screen: 'assembly', getElement: () => document.getElementById('bottomPanel') },
+  { title: 'Switch to Grill', text: 'Click this button to switch to the Grill screen and cook raw ingredients.', screen: 'assembly', getElement: () => document.getElementById('switchToGrillBtn') },
+  { title: 'Grill Screen', text: "Here you can cook your ingredients. Don't burn them!", screen: 'grill', getElement: () => document.getElementById('grillStage') },
+  { title: 'Raw Ingredients Menu', text: 'On the right panel, select raw items from your stock to place them onto the grill.', screen: 'grill', getElement: () => document.getElementById('rightPanel') },
+  { title: 'Cooked Inventory', text: 'On the left panel, you can view your inventory of cooked goods.', screen: 'grill', getElement: () => document.getElementById('leftPanel') },
+  { title: 'Switch to Cutting Board', text: 'Click this button to switch to the Cutting Board screen.', screen: 'assembly', getElement: () => document.getElementById('switchToBoardBtn') },
+  { title: 'Cutting Board Screen', text: 'Here you can cut your ingredients before using them.', screen: 'board', getElement: () => document.getElementById('boardStage') },
+  { title: 'Uncut Ingredients', text: 'Select items to put them on the board and cut them.', screen: 'board', getElement: () => document.getElementById('rightPanel') },
+  { title: 'Sliced Inventory', text: 'The left panel displays your stock of cut produce.', screen: 'board', getElement: () => document.getElementById('leftPanel') },
+  {
+    title: 'Settings & Game Modes',
+    text: 'Sandbox: infinite money and ingredients. Casual: career mode. Turbo: nonstop orders with a patience timer.',
+    screen: 'assembly',
+    action: () => {
+      if (window.innerWidth > 900) {
+        const m = document.getElementById('settingsModal');
+        m?.classList.add('open');
+        document.body.classList.add('modal-open');
+      }
+    },
+    getElement: () => window.innerWidth <= 900
+      ? document.getElementById('openSettingsBtn')
+      : (document.querySelector('#settingsModal .modal-content') || document.body)
+  },
+  {
+    title: 'Reset & Tutorial',
+    text: 'In the danger zone you can reset achievements or all game progress.',
+    screen: 'assembly',
+    action: () => {
+      if (window.innerWidth > 900) {
+        const m = document.getElementById('settingsModal');
+        if (m && !m.classList.contains('open')) {
+          m.classList.add('open');
+          document.body.classList.add('modal-open');
+        }
+        document.getElementById('tutorialFinalSection')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    },
+    getElement: () => window.innerWidth <= 900
+      ? document.getElementById('openSettingsBtn')
+      : (document.getElementById('tutorialFinalSection') || document.body)
+  }
+];
+
+export function positionTutorialElements(targetEl) {
+  const tutorialSpotlight = document.getElementById('tutorialSpotlight');
+  const tutorialTooltip = document.getElementById('tutorialTooltip');
+  if (!tutorialSpotlight || !tutorialTooltip) return;
+  if (window.innerWidth <= 900) {
+    tutorialSpotlight.style.display = 'none';
+    tutorialTooltip.style.top = tutorialTooltip.style.left = tutorialTooltip.style.right = tutorialTooltip.style.bottom = tutorialTooltip.style.transform = '';
+    return;
+  }
+  tutorialSpotlight.style.display = 'block';
+  tutorialTooltip.style.transform = '';
+  const rect = targetEl?.getBoundingClientRect
+    ? targetEl.getBoundingClientRect()
+    : { left: window.innerWidth / 2 - 150, top: window.innerHeight / 2 - 100, width: 300, height: 200, right: window.innerWidth / 2 + 150, bottom: window.innerHeight / 2 + 100 };
+  const pad = 6;
+  const spotLeft = Math.max(4, rect.left - pad);
+  const spotTop = Math.max(4, rect.top - pad);
+  tutorialSpotlight.style.left = `${spotLeft}px`;
+  tutorialSpotlight.style.top = `${spotTop}px`;
+  tutorialSpotlight.style.width = `${Math.min(window.innerWidth - spotLeft - 4, rect.width + pad * 2)}px`;
+  tutorialSpotlight.style.height = `${Math.min(window.innerHeight - spotTop - 4, rect.height + pad * 2)}px`;
+
+  const tw = tutorialTooltip.offsetWidth || 310;
+  const th = tutorialTooltip.offsetHeight || 160;
+  const margin = 14;
+  let top = rect.top + rect.height / 2 - th / 2;
+  let left;
+  if (rect.right + margin + tw <= window.innerWidth - 12) left = rect.right + margin;
+  else if (rect.left - margin - tw >= 12) left = rect.left - margin - tw;
+  else if (rect.bottom + margin + th <= window.innerHeight - 12) {
+    left = rect.left + rect.width / 2 - tw / 2;
+    top = rect.bottom + margin;
+  } else {
+    left = rect.left + rect.width / 2 - tw / 2;
+    top = rect.top - margin - th;
+  }
+  tutorialTooltip.style.left = `${Math.max(12, Math.min(window.innerWidth - tw - 12, left))}px`;
+  tutorialTooltip.style.top = `${Math.max(12, Math.min(window.innerHeight - th - 12, top))}px`;
+}
+
+export function startTutorial() {
+  currentTutorialStep = 0;
+  mobileTutorialInitialScreen = window.innerWidth <= 900 ? state.currentScreen : null;
+  document.body.classList.add('tutorial-active');
+  document.getElementById('tutorialOverlay')?.classList.add('active');
+  showTutorialStep(currentTutorialStep);
+}
+
+export function showTutorialStep(stepIndex) {
+  const step = tutorialSteps[stepIndex];
+  if (!step) {
+    endTutorial();
+    return;
+  }
+  if (window.innerWidth <= 900) {
+    if (mobileTutorialInitialScreen && state.currentScreen !== mobileTutorialInitialScreen) {
+      switchScreen(mobileTutorialInitialScreen, true);
     }
-    const restoredElapsed = (Number(parsed.elapsedMs) || 0) + Math.max(0, Date.now() - (Number(parsed.savedAt) || Date.now()));
-    activeSession = {
-      ...parsed,
-      elapsedMs: restoredElapsed,
-      isFinishing: false,
-      outcome: null
-    };
-    if (restoredElapsed >= SAFETY_TIMEOUT_MS) {
-      finishMinigame(false, 'Timeout!', true);
-      return;
+  } else if (step.screen && state.currentScreen !== step.screen) {
+    switchScreen(step.screen, true);
+  }
+  if (typeof step.action === 'function') step.action();
+
+  const titleEl = document.getElementById('tutorialTitle');
+  const textEl = document.getElementById('tutorialText');
+  const indicatorEl = document.getElementById('tutorialStepIndicator');
+  const prevBtn = document.getElementById('tutorialPrevBtn');
+  const nextBtn = document.getElementById('tutorialNextBtn');
+  if (titleEl) titleEl.innerText = step.title;
+  if (textEl) textEl.innerText = step.text;
+  if (indicatorEl) indicatorEl.innerText = `${stepIndex + 1} / ${tutorialSteps.length}`;
+  if (prevBtn) prevBtn.disabled = stepIndex === 0;
+  if (nextBtn) nextBtn.innerText = stepIndex === tutorialSteps.length - 1 ? 'Finish' : 'Next';
+
+  const targetEl = typeof step.getElement === 'function' ? step.getElement() : null;
+  requestAnimationFrame(() => {
+    positionTutorialElements(targetEl);
+    setTimeout(() => positionTutorialElements(targetEl), 120);
+  });
+}
+
+export function endTutorial() {
+  const restoreMobileScreen = window.innerWidth <= 900 ? mobileTutorialInitialScreen : null;
+  mobileTutorialInitialScreen = null;
+  document.body.classList.remove('tutorial-active');
+  document.getElementById('tutorialOverlay')?.classList.remove('active');
+  document.getElementById('settingsModal')?.classList.remove('open');
+  document.body.classList.remove('modal-open');
+  if (restoreMobileScreen) {
+    if (state.currentScreen !== restoreMobileScreen) switchScreen(restoreMobileScreen, true);
+  } else if (state.currentScreen !== 'assembly') {
+    switchScreen('assembly', true);
+  }
+  positionMusicToast();
+}
+
+export function showWelcomeModalIfNeeded() {
+  if (!localStorage.getItem('has_seen_welcome') && !localStorage.getItem('burgerMakerTutorialCompleted')) {
+    const modal = document.getElementById('welcomeModal');
+    if (modal) {
+      modal.classList.add('open');
+      document.body.classList.add('modal-open');
     }
-    mountMinigameOverlay();
-    startMinigameLoops();
-  } catch (e) {
-    localStorage.removeItem(getStorageKey());
   }
 }
 
-function stopMinigameLoops() {
-  if (rafId !== null) {
-    cancelAnimationFrame(rafId);
-    rafId = null;
-  }
-  if (safetyTimerId !== null) {
-    clearTimeout(safetyTimerId);
-    safetyTimerId = null;
-  }
-  if (feedbackTimerId !== null) {
-    clearTimeout(feedbackTimerId);
-    feedbackTimerId = null;
-  }
-  lastFrameTs = 0;
-}
+export function initModalsAndSettings() {
+  const inventoryModal = document.getElementById('inventoryModal');
+  const shopModal = document.getElementById('shopModal');
+  const recipesModal = document.getElementById('recipesModal');
+  const achievementsModal = document.getElementById('achievementsModal');
+  const settingsModal = document.getElementById('settingsModal');
+  const questsModal = document.getElementById('questsModal');
+  const welcomeModal = document.getElementById('welcomeModal');
 
-function getVisualInfoForSession(session) {
-  const slot = getSlotByRef(session.station, session.slotIndex);
-  if (session.station === 'grill') {
-    const cfg = slot ? GRILLABLE_ITEMS[slot.rawId] : null;
-    return {
-      title: 'Perfect Flip',
-      subtitle: 'Click, tap or press Space in the green zone',
-      image: cfg ? (cfg.rawImage || cfg.menuImage) : 'images/raw-beef-patty.png',
-      isDirty: Boolean(slot && slot.isDirty),
-      produceKey: slot ? slot.rawId : ''
-    };
-  }
-  if (session.station === 'board') {
-    const cfg = slot ? BOARD_PRODUCE_ITEMS[slot.produceKey] : null;
-    return {
-      title: 'Quick Chop',
-      subtitle: 'Tap 10 times before 5.00s runs out',
-      image: cfg ? cfg.rawImage : 'images/uncut-tomato.png',
-      isDirty: Boolean(slot && slot.isDirty),
-      produceKey: slot ? slot.produceKey : ''
-    };
-  }
-  const cfg = slot ? SINK_WASHABLE_ITEMS[slot.unwashedId] : null;
-  return {
-    title: 'Scrub Stains',
-    subtitle: 'Drag 🧽 over all brown spots within 10s',
-    image: cfg ? cfg.rawImage : 'images/uncut-tomato.png',
-    isDirty: true,
-    produceKey: slot ? slot.unwashedId : ''
-  };
-}
+  const allModals = [recipesModal, shopModal, inventoryModal, achievementsModal, settingsModal, questsModal];
+  allModals.forEach(m => {
+    m?.addEventListener('click', (e) => {
+      if (e.target === m) {
+        playSound(SOUNDS.buttons);
+        m.classList.remove('open');
+        document.body.classList.remove('modal-open');
+        positionMusicToast();
+      }
+    });
+  });
 
-function removeMinigameOverlay() {
-  if (typeof cleanupSinkListeners === 'function') {
-    cleanupSinkListeners();
-    cleanupSinkListeners = null;
-  }
-  const el = document.getElementById('minigameOverlay');
-  if (el) el.remove();
-}
-
-function mountMinigameOverlay() {
-  removeMinigameOverlay();
-  if (!activeSession) return;
-
-  const info = getVisualInfoForSession(activeSession);
-  const overlay = document.createElement('div');
-  overlay.id = 'minigameOverlay';
-  overlay.className = `minigame-overlay station-${activeSession.station}`;
-
-  overlay.addEventListener('click', (e) => {
-    e.stopPropagation();
-    if (!activeSession || activeSession.isFinishing) return;
-    if (activeSession.station === 'grill') {
-      handleGrillHitAttempt();
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      allModals.forEach(m => {
+        if (m?.classList.contains('open')) {
+          playSound(SOUNDS.buttons);
+          m.classList.remove('open');
+          document.body.classList.remove('modal-open');
+          positionMusicToast();
+        }
+      });
     }
   });
 
-  const card = document.createElement('div');
-  card.className = `minigame-card minigame-${activeSession.station}`;
-  card.addEventListener('click', (e) => e.stopPropagation());
+  document.getElementById('openInventoryBtn')?.addEventListener('click', () => {
+    playSound(SOUNDS.buttons);
+    renderInventoryModal();
+    inventoryModal?.classList.add('open');
+    document.body.classList.add('modal-open');
+  });
+  document.getElementById('closeInventoryModal')?.addEventListener('click', () => {
+    playSound(SOUNDS.buttons);
+    inventoryModal?.classList.remove('open');
+    document.body.classList.remove('modal-open');
+  });
 
-  if (activeSession.station === 'grill') {
-    const greenLeftPct = (activeSession.greenStart * 100).toFixed(1);
-    const greenWidthPct = ((activeSession.greenEnd - activeSession.greenStart) * 100).toFixed(1);
-    card.innerHTML = `
-      <div class="minigame-header">
-        <span class="minigame-badge">🔥 GRILL</span>
-        <h3>${info.title}</h3>
-        <p>${info.subtitle}</p>
-      </div>
-      <div class="grill-minigame-stage">
-        <div class="grill-meter-track">
-          <div class="grill-meter-green" style="left:${greenLeftPct}%; width:${greenWidthPct}%;"></div>
-          <div class="grill-meter-cursor" id="grillMinigameCursor" style="left:8%;"></div>
-        </div>
-        <div class="grill-minigame-food-wrap">
-          <img src="${info.image}" alt="" id="grillMinigameImg" class="minigame-food-img ${info.isDirty ? 'unwashed-filter' : ''}">
-        </div>
-      </div>
-      <div class="minigame-status" id="minigameStatusText">Aim for green!</div>
-    `;
-  } else if (activeSession.station === 'board') {
-    card.innerHTML = `
-      <div class="minigame-header">
-        <span class="minigame-badge">🔪 BOARD</span>
-        <h3>${info.title}</h3>
-        <p>${info.subtitle}</p>
-      </div>
-      <div class="board-minigame-hud">
-        <span class="minigame-timer" id="boardMinigameTimer">5.00s</span>
-        <span class="minigame-counter" id="boardMinigameCounter">0 / 10</span>
-      </div>
-      <div class="minigame-progress-track">
-        <div class="minigame-progress-fill" id="boardMinigameProgress" style="width:0%;"></div>
-      </div>
-      <div class="board-minigame-arena" id="boardMinigameArena">
-        <div class="board-particles-layer" id="boardParticlesLayer"></div>
-        <button type="button" class="board-tap-target" id="boardTapTarget">
-          <img src="${info.image}" alt="" id="boardMinigameImg" class="minigame-food-img ${info.isDirty ? 'unwashed-filter' : ''}">
-        </button>
-      </div>
-      <div class="minigame-status" id="minigameStatusText">Tap the ingredient!</div>
-    `;
-    const tapBtn = card.querySelector('#boardTapTarget');
-    tapBtn.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      handleBoardTap();
-    });
-  } else if (activeSession.station === 'sink') {
-    const spotsHtml = activeSession.spots.map(sp => {
-      const r = sp.baseRadius * (1 - sp.progress);
-      const size = Math.max(0, r * 2);
-      return `<div class="sink-stain-circle" data-spot-id="${sp.id}" style="left:${sp.x}%; top:${sp.y}%; width:${size}px; height:${size}px; opacity:${sp.progress >= 1 ? 0 : 1};"></div>`;
-    }).join('');
+  document.getElementById('openShopBtn')?.addEventListener('click', () => {
+    playSound(SOUNDS.buttons);
+    updateShopBalanceHeader();
+    renderShopModal();
+    shopModal?.classList.add('open');
+    document.body.classList.add('modal-open');
+  });
+  document.getElementById('closeShopModal')?.addEventListener('click', () => {
+    playSound(SOUNDS.buttons);
+    shopModal?.classList.remove('open');
+    document.body.classList.remove('modal-open');
+  });
 
-    card.innerHTML = `
-      <div class="minigame-header">
-        <span class="minigame-badge">🚿 SINK</span>
-        <h3>${info.title}</h3>
-        <p>${info.subtitle}</p>
-      </div>
-      <div class="board-minigame-hud">
-        <span class="minigame-timer" id="sinkMinigameTimer">10.0s</span>
-        <span class="minigame-counter" id="sinkMinigameCounter">0%</span>
-      </div>
-      <div class="minigame-progress-track">
-        <div class="minigame-progress-fill" id="sinkMinigameProgress" style="width:0%;"></div>
-      </div>
-      <div class="sink-minigame-arena" id="sinkMinigameArena">
-        <div class="sink-food-surface" id="sinkFoodSurface">
-          <img src="${info.image}" alt="" id="sinkMinigameImg" class="minigame-food-img unwashed-filter">
-          <div class="sink-stains-layer" id="sinkStainsLayer">${spotsHtml}</div>
-          <div class="sink-splashes-layer" id="sinkSplashesLayer"></div>
-        </div>
-        <div class="sink-sponge-cursor" id="sinkSpongeCursor" style="left:50%; top:50%;">🧽</div>
-      </div>
-      <div class="minigame-status" id="minigameStatusText">Scrub all spots with the sponge!</div>
-    `;
-    bindSinkSpongeControls(card);
-  }
+  document.getElementById('openRecipesBtn')?.addEventListener('click', () => {
+    playSound(SOUNDS.buttons);
+    renderRecipesModal();
+    recipesModal?.classList.add('open');
+    document.body.classList.add('modal-open');
+  });
+  document.getElementById('closeRecipesModal')?.addEventListener('click', () => {
+    playSound(SOUNDS.buttons);
+    recipesModal?.classList.remove('open');
+    document.body.classList.remove('modal-open');
+  });
 
-  overlay.appendChild(card);
-  document.body.appendChild(overlay);
-  updateMinigameDomImmediate();
-}
-
-function spawnBoardParticles(color) {
-  const layer = document.getElementById('boardParticlesLayer');
-  if (!layer) return;
-  for (let i = 0; i < 8; i++) {
-    const p = document.createElement('span');
-    p.className = 'board-particle';
-    const angle = (Math.PI * 2 * i) / 8 + (Math.random() * 0.4 - 0.2);
-    const dist = 34 + Math.random() * 34;
-    p.style.setProperty('--px', `${Math.cos(angle) * dist}px`);
-    p.style.setProperty('--py', `${Math.sin(angle) * dist}px`);
-    p.style.background = color;
-    layer.appendChild(p);
-    setTimeout(() => p.remove(), 460);
-  }
-}
-
-function spawnSinkSplash(xPct, yPct) {
-  const layer = document.getElementById('sinkSplashesLayer');
-  if (!layer) return;
-  for (let i = 0; i < 4; i++) {
-    const drop = document.createElement('span');
-    drop.className = 'sink-water-drop';
-    const angle = Math.random() * Math.PI * 2;
-    const dist = 12 + Math.random() * 18;
-    drop.style.left = `${xPct}%`;
-    drop.style.top = `${yPct}%`;
-    drop.style.setProperty('--dx', `${Math.cos(angle) * dist}px`);
-    drop.style.setProperty('--dy', `${Math.sin(angle) * dist - 8}px`);
-    layer.appendChild(drop);
-    setTimeout(() => drop.remove(), 420);
-  }
-}
-
-function bindSinkSpongeControls(card) {
-  if (typeof cleanupSinkListeners === 'function') {
-    cleanupSinkListeners();
-    cleanupSinkListeners = null;
-  }
-  const arena = card.querySelector('#sinkMinigameArena');
-  const sponge = card.querySelector('#sinkSpongeCursor');
-  if (!arena || !sponge) return;
-
-  let isPointerDown = false;
-  let lastPointerPos = null;
-  let lastSplashAt = 0;
-
-  const updateFromClientPoint = (clientX, clientY) => {
-    if (!activeSession || activeSession.isFinishing || activeSession.station !== 'sink') return;
-    const rect = arena.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) return;
-
-    const clampedX = Math.max(0, Math.min(rect.width, clientX - rect.left));
-    const clampedY = Math.max(0, Math.min(rect.height, clientY - rect.top));
-    const xPct = (clampedX / rect.width) * 100;
-    const yPct = (clampedY / rect.height) * 100;
-
-    let moveDistPx = 6;
-    if (lastPointerPos) {
-      moveDistPx = Math.hypot(clientX - lastPointerPos.x, clientY - lastPointerPos.y);
-    }
-    lastPointerPos = { x: clientX, y: clientY };
-
-    sponge.style.left = `${xPct}%`;
-    sponge.style.top = `${yPct}%`;
-    sponge.classList.add('scrubbing');
-
-    if (moveDistPx > 0.5) {
-      let scrubbedAny = false;
-      const scrubDelta = Math.min(0.14, 0.025 + moveDistPx * 0.0028);
-      activeSession.spots.forEach(sp => {
-        if (sp.progress >= 1) return;
-        const dx = xPct - sp.x;
-        const dy = yPct - sp.y;
-        const distPct = Math.hypot(dx, dy);
-        if (distPct <= 18) {
-          sp.progress = Math.min(1, sp.progress + scrubDelta);
-          scrubbedAny = true;
-        }
+  document.getElementById('openAchievementsBtn')?.addEventListener('click', () => {
+    playSound(SOUNDS.buttons);
+    localStorage.setItem('seen_achievements_badge', 'true');
+    updateAchievementsBadge();
+    const list = document.getElementById('achievementsList');
+    if (list) {
+      list.innerHTML = '';
+      SECRET_ACHIEVEMENTS.forEach(ach => {
+        const unlocked = Boolean(state.unlockedAchievements[ach.id]);
+        const row = document.createElement('div');
+        row.className = 'achievement-item';
+        row.style.opacity = unlocked ? '1' : '0.5';
+        row.innerHTML = `<div class="recipe-info" style="flex:1;"><h4>${ach.title}</h4><p>${unlocked ? ach.desc : 'Secret locked'}</p></div>`;
+        list.appendChild(row);
       });
-
-      if (scrubbedAny) {
-        const now = Date.now();
-        if (now - lastSplashAt > 90) {
-          lastSplashAt = now;
-          spawnSinkSplash(xPct, yPct);
-        }
-        const allClean = activeSession.spots.every(sp => sp.progress >= 1);
-        if (allClean) {
-          finishMinigame(true, 'Spots scrubbed clean! ✨');
-        }
-      }
     }
-  };
+    achievementsModal?.classList.add('open');
+    document.body.classList.add('modal-open');
+  });
+  document.getElementById('closeAchievementsModal')?.addEventListener('click', () => {
+    achievementsModal?.classList.remove('open');
+    document.body.classList.remove('modal-open');
+  });
 
-  const onPointerDown = (e) => {
-    if (!activeSession || activeSession.isFinishing) return;
-    isPointerDown = true;
-    lastPointerPos = { x: e.clientX, y: e.clientY };
-    updateFromClientPoint(e.clientX, e.clientY);
-  };
+  document.getElementById('openQuestsBtn')?.addEventListener('click', () => {
+    playSound(SOUNDS.buttons);
+    renderQuestsModal();
+    questsModal?.classList.add('open');
+    document.body.classList.add('modal-open');
+  });
+  document.getElementById('closeQuestsModal')?.addEventListener('click', () => {
+    questsModal?.classList.remove('open');
+    document.body.classList.remove('modal-open');
+  });
 
-  const onPointerMove = (e) => {
-    if (!isPointerDown || !activeSession || activeSession.isFinishing || activeSession.station !== 'sink') return;
-    updateFromClientPoint(e.clientX, e.clientY);
-  };
+  document.getElementById('openSettingsBtn')?.addEventListener('click', () => {
+    settingsModal?.classList.add('open');
+    document.body.classList.add('modal-open');
+    musicToastEl?.classList.remove('visible');
+  });
+  document.getElementById('closeSettingsModal')?.addEventListener('click', () => {
+    settingsModal?.classList.remove('open');
+    document.body.classList.remove('modal-open');
+    positionMusicToast();
+  });
 
-  const stopScrub = () => {
-    isPointerDown = false;
-    lastPointerPos = null;
-    if (sponge) sponge.classList.remove('scrubbing');
-  };
+  document.getElementById('welcomeNoBtn')?.addEventListener('click', () => {
+    localStorage.setItem('has_seen_welcome', 'true');
+    localStorage.setItem('burgerMakerTutorialCompleted', 'true');
+    welcomeModal?.classList.remove('open');
+    document.body.classList.remove('modal-open');
+  });
+  document.getElementById('welcomeYesBtn')?.addEventListener('click', () => {
+    localStorage.setItem('has_seen_welcome', 'true');
+    localStorage.setItem('burgerMakerTutorialCompleted', 'true');
+    welcomeModal?.classList.remove('open');
+    document.body.classList.remove('modal-open');
+    startTutorial();
+  });
 
-  arena.addEventListener('pointerdown', onPointerDown);
-  window.addEventListener('pointermove', onPointerMove);
-  window.addEventListener('pointerup', stopScrub);
-  window.addEventListener('pointercancel', stopScrub);
-
-  cleanupSinkListeners = () => {
-    arena.removeEventListener('pointerdown', onPointerDown);
-    window.removeEventListener('pointermove', onPointerMove);
-    window.removeEventListener('pointerup', stopScrub);
-    window.removeEventListener('pointercancel', stopScrub);
-  };
+  document.getElementById('openTutorialFromSettingsBtn')?.addEventListener('click', () => {
+    playSound(SOUNDS.buttons);
+    settingsModal?.classList.remove('open');
+    document.body.classList.remove('modal-open');
+    startTutorial();
+  });
+  document.getElementById('tutorialSkipBtn')?.addEventListener('click', () => {
+    playSound(SOUNDS.buttons);
+    endTutorial();
+  });
+  document.getElementById('tutorialNextBtn')?.addEventListener('click', () => {
+    playSound(SOUNDS.buttons);
+    if (++currentTutorialStep < tutorialSteps.length) showTutorialStep(currentTutorialStep);
+    else endTutorial();
+  });
+  document.getElementById('tutorialPrevBtn')?.addEventListener('click', () => {
+    playSound(SOUNDS.buttons);
+    if (currentTutorialStep > 0) showTutorialStep(--currentTutorialStep);
+  });
 }
 
-function handleGrillHitAttempt() {
-  if (!activeSession || activeSession.isFinishing || activeSession.station !== 'grill') return;
-  const hitGreen = activeSession.cursorPos >= activeSession.greenStart && activeSession.cursorPos <= activeSession.greenEnd;
-  if (hitGreen) {
-    finishMinigame(true, 'Perfect flip! ✨');
-  } else {
-    finishMinigame(false, 'Missed the green zone! 🔥');
-  }
+export function getActiveTutorialTarget() {
+  const overlay = document.getElementById('tutorialOverlay');
+  if (!overlay?.classList.contains('active')) return null;
+  const step = tutorialSteps[currentTutorialStep];
+  return typeof step?.getElement === 'function' ? step.getElement() : null;
 }
 
-function handleBoardTap() {
-  if (!activeSession || activeSession.isFinishing || activeSession.station !== 'board') return;
-  if (activeSession.elapsedMs >= activeSession.boardDurationMs) return;
-
-  activeSession.taps += 1;
-  playSound(SOUNDS.chop);
-
-  const img = document.getElementById('boardMinigameImg');
-  if (img) {
-    img.classList.remove('pulse-anim');
-    void img.offsetWidth;
-    img.classList.add('pulse-anim');
-  }
-
-  const slot = getSlotByRef('board', activeSession.slotIndex);
-  spawnBoardParticles(getParticleColorForProduce(slot ? slot.produceKey : ''));
-
-  if (activeSession.taps >= activeSession.targetTaps) {
-    finishMinigame(true, 'Fast chop complete! +3 bonus');
-  } else {
-    saveActiveMinigameState();
-  }
-}
-
-export function handleMinigameKeyDown(e) {
-  if (!activeSession || activeSession.isFinishing) return false;
-  if (activeSession.station === 'grill' && (e.code === 'Space' || e.key === ' ')) {
-    e.preventDefault();
-    e.stopPropagation();
-    handleGrillHitAttempt();
-    return true;
-  }
-  return false;
-}
-
-function applyMinigameResultToSlot(session, won) {
-  const slot = getSlotByRef(session.station, session.slotIndex);
-  if (!slot) return;
-
-  if (session.station === 'grill') {
-    const cfg = GRILLABLE_ITEMS[slot.rawId];
-    const now = Date.now();
-    if (won) {
-      slot.isFlipped = true;
-      slot.state = 'ready';
-      slot.burnStartTime = now;
-      slot.notified = true;
-      slot.hasOrangeGlow = true;
-      playSound(SOUNDS.notification);
-    } else {
-      slot.state = 'charred';
-      slot.hasOrangeGlow = false;
-      playSound(SOUNDS.burnt);
-      if (cfg) showToast('Burnt!', `${cfg.name} turned into charcoal!`, 'error');
-    }
-    saveGrillState();
-    callHook('renderGrill');
-  } else if (session.station === 'board') {
-    if (won) {
-      slot.state = 'ready';
-      slot.notified = true;
-      slot.bonusYield = 3;
-      playSound(SOUNDS.notification);
-    } else {
-      slot.state = 'ready';
-      slot.notified = true;
-      slot.isSpoiled = true;
-      slot.spoiledYield = 1;
-      slot.hasOrangeGlow = false;
-      playSound(SOUNDS.wrongOrder);
-      showToast('Spoiled!', 'Item spoiled on board (1x output, bin only).', 'error');
-    }
-    saveBoardState();
-    callHook('renderBoard');
-  } else if (session.station === 'sink') {
-    if (won) {
-      slot.state = 'ready';
-      slot.notified = true;
-      slot.hasOrangeGlow = true;
-      playSound(SOUNDS.notification);
-    } else {
-      slot.state = 'ready';
-      slot.notified = true;
-      slot.hasOrangeGlow = false;
-      playSound(SOUNDS.buttons);
-      showToast('Stains left', 'Item stays dirty; ready to collect.', 'warning');
-    }
-    saveSinkState();
-    callHook('renderSink');
-  }
-}
-
-function finishMinigame(won, statusLabel, fromSafetyTimeout = false) {
-  if (!activeSession || activeSession.isFinishing) return;
-  activeSession.isFinishing = true;
-  activeSession.outcome = won ? 'win' : 'lose';
-  clearActiveMinigameState();
-
-  if (rafId !== null) {
-    cancelAnimationFrame(rafId);
-    rafId = null;
-  }
-  if (safetyTimerId !== null) {
-    clearTimeout(safetyTimerId);
-    safetyTimerId = null;
-  }
-
-  const completedSession = { ...activeSession };
-  applyMinigameResultToSlot(completedSession, won);
-
-  const card = document.querySelector('#minigameOverlay .minigame-card');
-  const statusEl = document.getElementById('minigameStatusText');
-  if (card) card.classList.add(won ? 'result-win' : 'result-lose');
-  if (statusEl) {
-    statusEl.innerText = fromSafetyTimeout ? 'Time limit reached — failed' : statusLabel;
-    statusEl.className = `minigame-status ${won ? 'win' : 'lose'}`;
-  }
-
-  if (completedSession.station === 'grill') {
-    const img = document.getElementById('grillMinigameImg');
-    if (img) {
-      img.classList.add(won ? 'flip-success-anim' : 'shake-fail-anim');
-      if (won) {
-        const cfg = GRILLABLE_ITEMS[getSlotByRef('grill', completedSession.slotIndex)?.rawId || ''];
-        if (cfg && cfg.cookedImage) img.src = cfg.cookedImage;
-        img.classList.remove('unwashed-filter');
-      }
-    }
-  }
-
-  feedbackTimerId = setTimeout(() => {
-    activeSession = null;
-    feedbackTimerId = null;
-    removeMinigameOverlay();
-  }, FEEDBACK_DELAY_MS);
-}
-
-function updateMinigameDomImmediate() {
-  if (!activeSession) return;
-  if (activeSession.station === 'grill') {
-    const cursor = document.getElementById('grillMinigameCursor');
-    if (cursor) {
-      cursor.style.left = `${(activeSession.cursorPos * 100).toFixed(2)}%`;
-    }
-  } else if (activeSession.station === 'board') {
-    const remainingMs = Math.max(0, activeSession.boardDurationMs - activeSession.elapsedMs);
-    const timerEl = document.getElementById('boardMinigameTimer');
-    const counterEl = document.getElementById('boardMinigameCounter');
-    const progEl = document.getElementById('boardMinigameProgress');
-    if (timerEl) timerEl.innerText = `${(remainingMs / 1000).toFixed(2)}s`;
-    if (counterEl) counterEl.innerText = `${activeSession.taps} / ${activeSession.targetTaps}`;
-    if (progEl) progEl.style.width = `${Math.min(100, (activeSession.taps / activeSession.targetTaps) * 100)}%`;
-  } else if (activeSession.station === 'sink') {
-    const remainingMs = Math.max(0, activeSession.sinkDurationMs - activeSession.elapsedMs);
-    const timerEl = document.getElementById('sinkMinigameTimer');
-    const counterEl = document.getElementById('sinkMinigameCounter');
-    const progEl = document.getElementById('sinkMinigameProgress');
-    const avgProg = activeSession.spots.length
-      ? activeSession.spots.reduce((acc, s) => acc + s.progress, 0) / activeSession.spots.length
-      : 0;
-    const pct = Math.round(avgProg * 100);
-    if (timerEl) timerEl.innerText = `${(remainingMs / 1000).toFixed(1)}s`;
-    if (counterEl) counterEl.innerText = `${pct}%`;
-    if (progEl) progEl.style.width = `${pct}%`;
-
-    activeSession.spots.forEach(sp => {
-      const el = document.querySelector(`.sink-stain-circle[data-spot-id="${sp.id}"]`);
-      if (el) {
-        const r = sp.baseRadius * (1 - sp.progress);
-        const size = Math.max(0, r * 2);
-        el.style.width = `${size}px`;
-        el.style.height = `${size}px`;
-        el.style.opacity = sp.progress >= 1 ? '0' : '1';
-      }
-    });
-  }
-}
-
-function startMinigameLoops() {
-  if (!activeSession || activeSession.isFinishing) return;
-  const remainingSafetyMs = Math.max(250, SAFETY_TIMEOUT_MS - activeSession.elapsedMs);
-  safetyTimerId = setTimeout(() => {
-    if (activeSession && !activeSession.isFinishing) {
-      finishMinigame(false, 'Timeout!', true);
-    }
-  }, remainingSafetyMs);
-
-  lastFrameTs = performance.now();
-  const step = (now) => {
-    if (!activeSession || activeSession.isFinishing) return;
-    const dtMs = Math.min(100, Math.max(0, now - lastFrameTs));
-    lastFrameTs = now;
-    const dtSec = dtMs / 1000;
-
-    activeSession.elapsedMs += dtMs;
-    if (activeSession.elapsedMs >= SAFETY_TIMEOUT_MS) {
-      finishMinigame(false, 'Timeout!', true);
-      return;
-    }
-
-    if (activeSession.station === 'grill') {
-      const speed = 1.05;
-      activeSession.cursorPos += activeSession.cursorDir * speed * dtSec;
-      if (activeSession.cursorPos >= 0.96) {
-        activeSession.cursorPos = 0.96;
-        activeSession.cursorDir = -1;
-      } else if (activeSession.cursorPos <= 0.04) {
-        activeSession.cursorPos = 0.04;
-        activeSession.cursorDir = 1;
-      }
-    } else if (activeSession.station === 'board') {
-      if (activeSession.elapsedMs >= activeSession.boardDurationMs) {
-        updateMinigameDomImmediate();
-        finishMinigame(false, 'Too slow! Spoiled!');
-        return;
-      }
-    } else if (activeSession.station === 'sink') {
-      if (activeSession.elapsedMs >= activeSession.sinkDurationMs) {
-        updateMinigameDomImmediate();
-        finishMinigame(false, 'Time up! Stains remain');
-        return;
-      }
-    }
-
-    updateMinigameDomImmediate();
-    rafId = requestAnimationFrame(step);
-  };
-
-  rafId = requestAnimationFrame(step);
-}
-
-export function getGlowingItemBonusPerUnit(itemPrice = 5) {
-  if (state.currentGameMode === 'sandbox') return 0;
-  const mult = state.currentGameMode === 'turbo' ? 1.25 : getOrderMultiplier();
-  const rawBonus = Math.max(1.5, itemPrice * 0.45) * mult;
-  return Math.round(rawBonus * 100) / 100;
-}
-```[cite: 56]
-
----
-
-### Проверка и следующий шаг
-
-* Открой игру через Live Server и в консоли браузера (`F12 -> Console`) проверь, что при переключении вкладок в магазине/рюкзаке, покупке предметов, запуске мини-игр и листании туториала нет ошибок `ReferenceError` или повторных срабатываний.
-* Напиши, какой именно файл нужно полностью переписать следующим (например, `modals.js` с единым набором обработчиков без дублей `main.js`, или `index.html` / `style.css` для адаптива и `z-index`).
+registerHook('updateShopBalanceHeader', updateShopBalanceHeader);
+registerHook('trackQuestProgress', trackQuestProgress);
+registerHook('checkSpecialCombos', checkSpecialCombos);
