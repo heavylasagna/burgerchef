@@ -14,7 +14,6 @@ import {
   isNoBurnActive,
   saveStock,
   saveDirtyStock,
-  saveGlowingStock,
   saveGrillState,
   saveBoardState,
   saveSinkState,
@@ -23,7 +22,6 @@ import {
   showToast
 } from './state.js';
 import { SOUNDS, playSound } from './audio.js';
-import { tryTriggerMinigame, isMinigamePausingTimers } from './minigames.js';
 
 let sizzlingAudioInstance = null;
 let cuttingAudioInstance = null;
@@ -68,22 +66,13 @@ export function stopAllStationAudio() {
   manageWashingAudio(false);
 }
 
-function addGlowingStock(itemId, qty = 1) {
-  if (!itemId || state.currentGameMode === 'sandbox' || qty <= 0) return;
-  state.glowingStock[itemId] = (state.glowingStock[itemId] ?? 0) + qty;
-  saveGlowingStock();
-}
-
-function returnStockItemWithFlags(stockId, isDirty, hasOrangeGlow, qty = 1) {
+function returnStockItemWithDirtyFlag(stockId, isDirty, qty = 1) {
   if (!stockId || state.currentGameMode === 'sandbox') return;
   state.ingredientStock[stockId] = (state.ingredientStock[stockId] ?? 0) + qty;
   saveStock();
   if (isDirty) {
     state.dirtyStock[stockId] = (state.dirtyStock[stockId] ?? 0) + qty;
     saveDirtyStock();
-  }
-  if (hasOrangeGlow) {
-    addGlowingStock(stockId, qty);
   }
 }
 
@@ -142,14 +131,7 @@ export function addToSink(unwashedId) {
     saveStock();
   }
   const instant = isInstantFinishActive();
-  state.sinkSlots[emptyIndex] = {
-    unwashedId,
-    state: instant ? 'ready' : 'idle',
-    startTime: null,
-    notified: instant,
-    hasOrangeGlow: false,
-    isDirtyOnReady: false
-  };
+  state.sinkSlots[emptyIndex] = { unwashedId, state: instant ? 'ready' : 'idle', startTime: null, notified: instant };
   playSound(SOUNDS.ingridients);
   saveSinkState();
   callHook('renderSinkUnwashedMenu');
@@ -164,11 +146,9 @@ function startWashingSlot(index) {
   manageWashingAudio(true);
   saveSinkState();
   renderSink();
-  tryTriggerMinigame('sink', index);
 }
 
 export function updateSinkLogic() {
-  if (isMinigamePausingTimers()) return;
   const now = Date.now();
   let needsSave = false;
   let activeWashingCount = 0;
@@ -202,16 +182,8 @@ function collectSinkReadySlot(index) {
   const slot = state.sinkSlots[index];
   if (!slot || slot.state !== 'ready') return;
   const config = SINK_WASHABLE_ITEMS[slot.unwashedId];
-  const staysDirty = Boolean(slot.isDirtyOnReady);
   if (state.currentGameMode !== 'sandbox') {
     state.ingredientStock[config.washedId] = (state.ingredientStock[config.washedId] ?? 0) + 1;
-    if (staysDirty) {
-      state.dirtyStock[config.washedId] = (state.dirtyStock[config.washedId] ?? 0) + 1;
-      saveDirtyStock();
-    }
-    if (slot.hasOrangeGlow) {
-      addGlowingStock(config.washedId, 1);
-    }
     saveStock();
   }
   playSound(SOUNDS.buttons);
@@ -230,7 +202,7 @@ function handleSinkSlotClick(index) {
     return;
   }
   if (state.isPutAwayMode) {
-    returnStockItemWithFlags(slot.unwashedId, false, Boolean(slot.hasOrangeGlow), 1);
+    returnStockItemWithDirtyFlag(slot.unwashedId, false, 1);
     playSound(SOUNDS.buttons);
     state.sinkSlots[index] = null;
     saveSinkState();
@@ -265,9 +237,8 @@ export function renderSink() {
     slotEl.className = `grill-slot ${state.selectedSinkIndicesForBin.includes(index) ? 'selected-for-bin' : ''} ${isPutAwayTarget ? 'put-away-target' : ''}`;
     if (!slotData) { slotEl.innerHTML = ''; return; }
     const config = SINK_WASHABLE_ITEMS[slotData.unwashedId];
-    const glowClass = slotData.hasOrangeGlow ? 'orange-glow' : '';
     if (slotData.state === 'idle') {
-      slotEl.innerHTML = `<div class="flip-badge" style="background:#42a5f5; color:#fff;">Wash!</div><div class="grill-item-wrapper"><img src="${config.rawImage}" class="grill-item unwashed-filter ${glowClass}"></div><div class="grill-progress-container" style="visibility:hidden;"></div>`;
+      slotEl.innerHTML = `<div class="flip-badge" style="background:#42a5f5; color:#fff;">Wash!</div><div class="grill-item-wrapper"><img src="${config.rawImage}" class="grill-item unwashed-filter"></div><div class="grill-progress-container" style="visibility:hidden;"></div>`;
     } else if (slotData.state === 'washing') {
       hasWashing = true;
       const progress = getSinkSlotProgress(slotData);
@@ -275,10 +246,9 @@ export function renderSink() {
       for (let i = 0; i < 6; i++) {
         bubblesHtml += `<div class="sink-bubble" style="left: ${10 + Math.random() * 80}px; width: ${5 + Math.random() * 6}px; height: ${5 + Math.random() * 6}px; animation-delay: ${Math.random() * 0.5}s; --dy: ${-(15 + Math.random() * 15)}px;"></div>`;
       }
-      slotEl.innerHTML = `<div class="grill-item-wrapper"><div class="sink-water-container"><img src="${config.rawImage}" class="grill-item unwashed-filter ${glowClass}"><div class="sink-bubble-splash-container">${bubblesHtml}</div></div></div><div class="grill-progress-container"><div class="grill-progress-bar" style="width: ${progress}%"></div></div>`;
+      slotEl.innerHTML = `<div class="grill-item-wrapper"><div class="sink-water-container"><img src="${config.rawImage}" class="grill-item unwashed-filter"><div class="sink-bubble-splash-container">${bubblesHtml}</div></div></div><div class="grill-progress-container"><div class="grill-progress-bar" style="width: ${progress}%"></div></div>`;
     } else if (slotData.state === 'ready') {
-      const dirtyCls = slotData.isDirtyOnReady ? 'unwashed-filter' : '';
-      slotEl.innerHTML = `<div class="grill-item-wrapper"><img src="${config.washedImage}" class="grill-item ${dirtyCls} ${glowClass}"><div class="flip-badge" style="background:#689f38; color:#fff; top:auto; bottom:4px; right:4px; left:auto;">Collect!</div></div><div class="grill-progress-container" style="visibility:hidden;"></div>`;
+      slotEl.innerHTML = `<div class="grill-item-wrapper"><img src="${config.washedImage}" class="grill-item"><div class="flip-badge" style="background:#689f38; color:#fff; top:auto; bottom:4px; right:4px; left:auto;">Collect!</div></div><div class="grill-progress-container" style="visibility:hidden;"></div>`;
     }
   });
 
@@ -321,11 +291,7 @@ export function addToBoard(produceKey) {
     state: instant ? 'ready' : 'uncut',
     startTime: null,
     notified: instant,
-    isDirty: consumed.isDirty,
-    hasOrangeGlow: Boolean(consumed.hasOrangeGlow),
-    bonusYield: 0,
-    isSpoiled: false,
-    spoiledYield: 1
+    isDirty: consumed.isDirty
   };
   playSound(SOUNDS.ingridients);
   saveBoardState();
@@ -352,7 +318,6 @@ export function startCuttingSlot(index) {
   }
   saveBoardState();
   renderBoard();
-  tryTriggerMinigame('board', index);
 }
 
 function getBoardItemConfig(slot) {
@@ -366,7 +331,6 @@ function getBoardItemConfig(slot) {
 }
 
 export function updateBoardLogic() {
-  if (isMinigamePausingTimers()) return;
   const now = Date.now();
   let needsSave = false;
   state.boardSlots.forEach(slot => {
@@ -398,19 +362,11 @@ function collectBoardReadySlot(index) {
   if (!slot || slot.state !== 'ready') return;
   const config = getBoardItemConfig(slot);
   if (!config) return;
-
-  const qtyToGive = slot.isSpoiled
-    ? (slot.spoiledYield ?? 1)
-    : (3 + (slot.bonusYield ?? 0));
-
   if (state.currentGameMode !== 'sandbox') {
-    state.ingredientStock[config.slicedId] = (state.ingredientStock[config.slicedId] ?? 0) + qtyToGive;
+    state.ingredientStock[config.slicedId] = (state.ingredientStock[config.slicedId] ?? 0) + 3;
     if (slot.isDirty) {
-      state.dirtyStock[config.slicedId] = (state.dirtyStock[config.slicedId] ?? 0) + qtyToGive;
+      state.dirtyStock[config.slicedId] = (state.dirtyStock[config.slicedId] ?? 0) + 3;
       saveDirtyStock();
-    }
-    if (slot.hasOrangeGlow && !slot.isSpoiled) {
-      addGlowingStock(config.slicedId, qtyToGive);
     }
     saveStock();
   }
@@ -433,12 +389,8 @@ function handleBoardSlotClick(index) {
     return;
   }
   if (state.isPutAwayMode) {
-    if (slot.isSpoiled) {
-      showToast("Can't put away spoiled item", 'Bin it instead.', 'warning');
-      return;
-    }
     const restoreId = slot.consumedStockId || (slot.isDirty && config.dirtyUncutId ? config.dirtyUncutId : config.cleanUncutId);
-    returnStockItemWithFlags(restoreId, false, Boolean(slot.hasOrangeGlow), 1);
+    returnStockItemWithDirtyFlag(restoreId, false, 1);
     playSound(SOUNDS.buttons);
     state.boardSlots[index] = null;
     saveBoardState();
@@ -468,18 +420,15 @@ export function renderBoard() {
   state.boardSlots.forEach((slotData, index) => {
     const slotEl = slotElements[index];
     if (!slotEl) return;
-    const isPutAwayTarget = state.isPutAwayMode && slotData && slotData.state !== 'ready' && !slotData.isSpoiled;
+    const isPutAwayTarget = state.isPutAwayMode && slotData && slotData.state !== 'ready';
     slotEl.className = `grill-slot ${state.selectedBoardIndicesForBin.includes(index) ? 'selected-for-bin' : ''} ${isPutAwayTarget ? 'put-away-target' : ''}`;
     if (!slotData) { slotEl.innerHTML = ''; return; }
     const config = getBoardItemConfig(slotData);
     if (!config) return;
     const dirtyClass = slotData.isDirty ? 'unwashed-filter' : '';
-    const glowClass = slotData.hasOrangeGlow ? 'orange-glow' : '';
-    const spoiledClass = slotData.isSpoiled ? 'spoiled-item' : '';
 
     if (slotData.state === 'ready') {
-      const totalQty = slotData.isSpoiled ? (slotData.spoiledYield ?? 1) : (3 + (slotData.bonusYield ?? 0));
-      slotEl.innerHTML = `<div style="position:relative; width:100px; height:105px; display:flex; align-items:center; justify-content:center;"><img src="${config.slicedImage}" class="${dirtyClass} ${glowClass} ${spoiledClass}" style="width:60px; height:60px; position:absolute; transform: translate(-18px, -12px) rotate(-15deg); object-fit:contain;"><img src="${config.slicedImage}" class="${dirtyClass} ${glowClass} ${spoiledClass}" style="width:60px; height:60px; position:absolute; transform: translate(18px, -12px) rotate(15deg); object-fit:contain;"><img src="${config.slicedImage}" class="${dirtyClass} ${glowClass} ${spoiledClass}" style="width:60px; height:60px; position:absolute; transform: translate(0px, 12px); object-fit:contain;"><div class="flip-badge" style="background:${slotData.isSpoiled ? '#d32f2f' : '#689f38'}; color:#fff; top:auto; bottom:4px; right:4px; left:auto;">x${totalQty} Collect</div></div><div class="grill-progress-container" style="visibility:hidden;"></div>`;
+      slotEl.innerHTML = `<div style="position:relative; width:100px; height:105px; display:flex; align-items:center; justify-content:center;"><img src="${config.slicedImage}" class="${dirtyClass}" style="width:60px; height:60px; position:absolute; transform: translate(-18px, -12px) rotate(-15deg); object-fit:contain;"><img src="${config.slicedImage}" class="${dirtyClass}" style="width:60px; height:60px; position:absolute; transform: translate(18px, -12px) rotate(15deg); object-fit:contain;"><img src="${config.slicedImage}" class="${dirtyClass}" style="width:60px; height:60px; position:absolute; transform: translate(0px, 12px); object-fit:contain;"><div class="flip-badge" style="background:#689f38; color:#fff; top:auto; bottom:4px; right:4px; left:auto;">x3 Collect</div></div><div class="grill-progress-container" style="visibility:hidden;"></div>`;
       return;
     }
 
@@ -489,7 +438,7 @@ export function renderBoard() {
       ? '<div class="grill-progress-container" style="visibility:hidden;"></div>'
       : `<div class="grill-progress-container"><div class="grill-progress-bar" style="width: ${progressPercent}%"></div></div>`;
 
-    slotEl.innerHTML = `${extraHtml}<div class="grill-item-wrapper"><img src="${config.rawImage}" class="grill-item ${dirtyClass} ${glowClass} ${spoiledClass}"></div>${progressHtml}`;
+    slotEl.innerHTML = `${extraHtml}<div class="grill-item-wrapper"><img src="${config.rawImage}" class="grill-item ${dirtyClass}"></div>${progressHtml}`;
   });
 
   applyStationMobileResponsiveLayout();
@@ -503,34 +452,24 @@ export function addToGrill(rawId) {
   const emptyIndex = state.grillSlots.findIndex(slot => slot === null);
   if (emptyIndex === -1) { showToast('Grill is full!', '', 'warning'); return; }
   let isDirty = false;
-  let hasOrangeGlow = false;
   if (state.currentGameMode !== 'sandbox') {
     const consumed = consumePreparedItemPreferClean(rawId);
     if (!consumed) { showToast('Out of stock!', 'Buy more in shop.', 'warning'); return; }
     isDirty = consumed.isDirty;
-    hasOrangeGlow = Boolean(consumed.hasOrangeGlow);
   }
   const instant = isInstantFinishActive();
   state.grillSlots[emptyIndex] = {
-    rawId,
-    isDirty,
-    hasOrangeGlow,
-    state: instant ? 'ready' : 'cooking',
-    startTime: Date.now(),
-    flipStartTime: null,
-    burnStartTime: instant ? Date.now() : null,
-    isFlipped: instant,
-    notified: instant
+    rawId, isDirty, state: instant ? 'ready' : 'cooking',
+    startTime: Date.now(), flipStartTime: null,
+    burnStartTime: instant ? Date.now() : null, isFlipped: instant, notified: instant
   };
   playSound(SOUNDS.ingridients);
   saveGrillState();
   callHook('renderGrillIngredientsMenu');
   renderGrill();
-  tryTriggerMinigame('grill', emptyIndex);
 }
 
 export function updateGrillLogic() {
-  if (isMinigamePausingTimers()) return;
   const now = Date.now();
   let needsSave = false;
   const instant = isInstantFinishActive();
@@ -652,12 +591,11 @@ export function renderGrill() {
     const showProgressBar = slotData.state !== 'charred' && !hideBurnBarOnMaxSlowBurn;
     const isBurningBar = isBurnPhase && !hideBurnBarOnMaxSlowBurn;
     const stateFilterClass = slotData.state === 'charred' ? 'charred' : (slotData.isDirty ? 'unwashed-filter' : '');
-    const glowClass = slotData.hasOrangeGlow && slotData.state !== 'charred' ? 'orange-glow' : '';
     const progressBarHtml = showProgressBar
       ? `<div class="grill-progress-container"><div class="grill-progress-bar ${isBurningBar ? 'burning' : ''}" style="width: ${progressPercent}%"></div></div>`
       : `<div class="grill-progress-container" style="visibility:hidden;"></div>`;
 
-    slotEl.innerHTML = `${extraHtml}<div class="grill-item-wrapper"><img src="${imgsrc}" class="grill-item ${stateFilterClass} ${glowClass}"><div class="oil-splash-container" id="splash-container-${index}"></div></div>${progressBarHtml}`;
+    slotEl.innerHTML = `${extraHtml}<div class="grill-item-wrapper"><img src="${imgsrc}" class="grill-item ${stateFilterClass}"><div class="oil-splash-container" id="splash-container-${index}"></div></div>${progressBarHtml}`;
   });
 
   manageSizzlingAudio(hasActiveCooking);
@@ -675,9 +613,6 @@ function collectGrillReadySlot(index) {
     if (slot.isDirty) {
       state.dirtyStock[config.cookedId] = (state.dirtyStock[config.cookedId] ?? 0) + 1;
       saveDirtyStock();
-    }
-    if (slot.hasOrangeGlow) {
-      addGlowingStock(config.cookedId, 1);
     }
     saveStock();
   }
@@ -703,7 +638,7 @@ function handleGrillSlotClick(index) {
       showToast("Can't be put away", '', 'warning');
       return;
     }
-    returnStockItemWithFlags(slot.rawId, Boolean(slot.isDirty), Boolean(slot.hasOrangeGlow), 1);
+    returnStockItemWithDirtyFlag(slot.rawId, Boolean(slot.isDirty), 1);
     playSound(SOUNDS.buttons);
     state.grillSlots[index] = null;
     saveGrillState();
