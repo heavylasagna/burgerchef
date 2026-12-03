@@ -86,6 +86,18 @@ let pinnedFadeTimer = null;
 let currentTutorialStep = 0;
 let mobileTutorialInitialScreen = null;
 
+export function resetModalsUiState() {
+  activeInventoryTab = 'all';
+  activeShopTab = 'all';
+  activeRecipeCategory = 'all';
+  currentTutorialStep = 0;
+  mobileTutorialInitialScreen = null;
+  if (pinnedFadeTimer) {
+    clearTimeout(pinnedFadeTimer);
+    pinnedFadeTimer = null;
+  }
+}
+
 function normalizeSingleUpgradesTabInContainer(containerSelector, switchFnName, activeTabRef) {
   const tabsContainer = document.querySelector(containerSelector);
   if (!tabsContainer) return;
@@ -444,7 +456,7 @@ export function renderRecipesModal(savedScroll = null) {
     { id: 'vegetarian', label: 'Vegetarian' }, { id: 'vegan', label: 'Vegan' }, { id: 'secret', label: 'Secret' }
   ];
   if (tabsEl) {
-    tabsEl.innerHTML = cats.map(c => `<button class="recipe-tab ${activeRecipeCategory === c.id ? 'active' : ''}" onclick="window.handleTabClick('switchRecipeCategory', '${c.id}')">${c.label}</button>`).join('');
+    tabsEl.innerHTML = cats.map(c => `<button type="button" class="recipe-tab ${activeRecipeCategory === c.id ? 'active' : ''}" onclick="window.switchRecipeCategory('${c.id}')">${c.label}</button>`).join('');
     setupWheelScrollForContainer(tabsEl);
     tabsEl.scrollLeft = actualScroll;
   }
@@ -455,7 +467,7 @@ export function renderRecipesModal(savedScroll = null) {
     .filter(item => (!item.isSecret || state.unlockedAchievements[item.id]) && itemMatchesRecipeCategory(item, activeRecipeCategory) && item.name.toLowerCase().includes(searchTerm))
     .map(item => {
       const icons = (item.ids || []).map(id => ITEM_IMAGES[id] ? `<img src="${ITEM_IMAGES[id]}">` : '').join('');
-      const pinBtn = item.ids?.length ? `<button class="btn-pin ${state.pinnedBurger?.name === item.name ? 'pinned' : ''}" onclick="window.pinRecipe('${item.name}')">📌</button>` : '';
+      const pinBtn = item.ids?.length ? `<button type="button" class="btn-pin ${state.pinnedBurger?.name === item.name ? 'pinned' : ''}" onclick="window.pinRecipe('${item.name}')">📌</button>` : '';
       return `<div class="recipe-card"><div class="recipe-info"><h4>${item.name}</h4><div class="recipe-visual">${icons}</div></div>${pinBtn}</div>`;
     }).join('');
 
@@ -967,7 +979,7 @@ export function initModalsAndSettings() {
     setCurrentTrackIndex(0);
     setSavedMusicPosition(0);
     setPendingSeekTime(null);
-    activeInventoryTab = activeShopTab = activeRecipeCategory = 'all';
+    resetModalsUiState();
     resetAssemblyUiState();
 
     ['inventorySearchInput', 'shopSearchInput', 'recipesSearchInput'].forEach(id => {
