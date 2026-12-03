@@ -241,7 +241,8 @@ function applyMinigameOutcome(mg, success) {
         slot.notified = true;
         slot.isGlowing = true;
         if (imgEl && cfg) {
-          if (!keepIntermediateSprites && cfg.cookedImage) imgEl.src = cfg.cookedImage;
+          if (cfg.cookedImage) imgEl.src = cfg.cookedImage;
+          imgEl.classList.remove('unwashed-filter');
           imgEl.classList.add('mg-anim-flip', 'orange-glow-item');
         }
         playSound(SOUNDS.complete);
@@ -605,7 +606,6 @@ function buildSinkMinigameUI(overlay, mg) {
       const hitRadius = spot.radius + 14;
 
       if (dist <= hitRadius) {
-        // Значительно замедленное оттирание пятен (укладывается в 10 секунд при активном ведении)
         spot.hp = Math.max(0, spot.hp - 0.015);
         scrubbedAny = true;
         const spotEl = spotsLayer.querySelector(`[data-spot-idx="${idx}"]`);
@@ -744,7 +744,7 @@ export function tryStartStationMinigame(type, slotIndex) {
   if (type === 'board') {
     const slot = state.boardSlots[slotIndex];
     if (!slot) return false;
-    const randomTargetClicks = 7 + Math.floor(Math.random() * 5); // 7..11 кликов за 5 сек
+    const randomTargetClicks = 7 + Math.floor(Math.random() * 5);
     mountMinigame({
       type: 'board',
       slotIndex,
@@ -842,3 +842,14 @@ export function restoreActiveMinigameIfNeeded() {
 registerHook('isMinigameActive', isMinigameActive);
 registerHook('tryStartStationMinigame', tryStartStationMinigame);
 registerHook('abortMinigameOnReset', abortMinigameOnReset);
+```[cite: 19]
+
+### Как проверить
+1. **Яйцо на грилле:** Запусти мини-игру на грилле с яйцом и успешно пройди её — до закрытия окна картинка внутри должна смениться на пожаренное яйцо (`cookedImage`)[cite: 19].
+2. **Музыка и звуки:** Включи музыку или звуковой эффект и запусти любую мини-игру — воспроизведение не должно прерываться. Если звук всё же гаснет при открытии мини-игры, пришли `audio.js` или место, где вызывается `stopAllStationAudio()`.
+
+<ElicitationsGroup message="Если нужно проверить поведение звука или другие файлы:">
+  <Elicitation label="Звук всё равно гаснет" query="Музыка или звуки всё равно останавливаются при мини-игре, вот audio.js."/>
+  <Elicitation label="Прислать main.js" query="Вот main.js, проверь вызовы мини-игры и аудио при открытии окон и переключении экранов."/>
+  <Elicitation label="Другая правка по мини-играм" query="Проверь ещё один момент в minigames.js: "/>
+</ElicitationsGroup>
