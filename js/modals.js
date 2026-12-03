@@ -54,6 +54,7 @@ import {
 } from './stations.js';
 import {
   switchScreen,
+  setPutAwayMode,
   setupWheelScrollForContainer,
   renderIngredientsMenu,
   renderGrillIngredientsMenu,
@@ -86,6 +87,12 @@ let activeRecipeCategory = 'all';
 let pinnedFadeTimer = null;
 let currentTutorialStep = 0;
 let mobileTutorialInitialScreen = null;
+
+function disablePutAwayIfActive() {
+  if (state.isPutAwayMode) {
+    setPutAwayMode(false, true);
+  }
+}
 
 function normalizeSingleUpgradesTabInContainer(containerSelector, switchFnName, activeTabRef) {
   const tabsContainer = document.querySelector(containerSelector);
@@ -213,6 +220,7 @@ export function renderInventoryModal() {
 }
 
 window.openShopForCategory = (category) => {
+  disablePutAwayIfActive();
   playSound(SOUNDS.buttons);
   const inventoryModal = document.getElementById('inventoryModal');
   const shopModal = document.getElementById('shopModal');
@@ -752,6 +760,7 @@ export function positionTutorialElements(targetEl) {
 }
 
 export function startTutorial() {
+  disablePutAwayIfActive();
   currentTutorialStep = 0;
   mobileTutorialInitialScreen = window.innerWidth <= 900 ? state.currentScreen : null;
   document.body.classList.add('tutorial-active');
@@ -844,6 +853,7 @@ export function initModalsAndSettings() {
   });
 
   document.getElementById('openInventoryBtn')?.addEventListener('click', () => {
+    disablePutAwayIfActive();
     playSound(SOUNDS.buttons);
     renderInventoryModal();
     inventoryModal?.classList.add('open');
@@ -852,6 +862,7 @@ export function initModalsAndSettings() {
   document.getElementById('closeInventoryModal')?.addEventListener('click', () => { playSound(SOUNDS.buttons); inventoryModal?.classList.remove('open'); document.body.classList.remove('modal-open'); });
 
   document.getElementById('openShopBtn')?.addEventListener('click', () => {
+    disablePutAwayIfActive();
     playSound(SOUNDS.buttons);
     updateShopBalanceHeader();
     renderShopModal();
@@ -860,10 +871,17 @@ export function initModalsAndSettings() {
   });
   document.getElementById('closeShopModal')?.addEventListener('click', () => { playSound(SOUNDS.buttons); shopModal?.classList.remove('open'); document.body.classList.remove('modal-open'); });
 
-  document.getElementById('openRecipesBtn')?.addEventListener('click', () => { playSound(SOUNDS.buttons); renderRecipesModal(); recipesModal?.classList.add('open'); document.body.classList.add('modal-open'); });
+  document.getElementById('openRecipesBtn')?.addEventListener('click', () => {
+    disablePutAwayIfActive();
+    playSound(SOUNDS.buttons);
+    renderRecipesModal();
+    recipesModal?.classList.add('open');
+    document.body.classList.add('modal-open');
+  });
   document.getElementById('closeRecipesModal')?.addEventListener('click', () => { playSound(SOUNDS.buttons); recipesModal?.classList.remove('open'); document.body.classList.remove('modal-open'); });
 
   document.getElementById('openAchievementsBtn')?.addEventListener('click', () => {
+    disablePutAwayIfActive();
     playSound(SOUNDS.buttons);
     localStorage.setItem('seen_achievements_badge', 'true');
     updateAchievementsBadge();
@@ -873,10 +891,17 @@ export function initModalsAndSettings() {
   });
   document.getElementById('closeAchievementsModal')?.addEventListener('click', () => { achievementsModal?.classList.remove('open'); document.body.classList.remove('modal-open'); });
 
-  document.getElementById('openQuestsBtn')?.addEventListener('click', () => { playSound(SOUNDS.buttons); renderQuestsModal(); questsModal?.classList.add('open'); document.body.classList.add('modal-open'); });
+  document.getElementById('openQuestsBtn')?.addEventListener('click', () => {
+    disablePutAwayIfActive();
+    playSound(SOUNDS.buttons);
+    renderQuestsModal();
+    questsModal?.classList.add('open');
+    document.body.classList.add('modal-open');
+  });
   document.getElementById('closeQuestsModal')?.addEventListener('click', () => { questsModal?.classList.remove('open'); document.body.classList.remove('modal-open'); });
 
   document.getElementById('openSettingsBtn')?.addEventListener('click', () => {
+    disablePutAwayIfActive();
     updateMinigamesToggleUI();
     settingsModal?.classList.add('open');
     document.body.classList.add('modal-open');
@@ -994,6 +1019,7 @@ export function initModalsAndSettings() {
     state.minigamesEnabled = true;
     state.isEating = false;
     state.isSqueezed = false;
+    state.isPutAwayMode = false;
     state.modeSpeeds = { sandbox: 'no-orders', casual: 'no-orders' };
     state.currentGameMode = 'casual';
     state.currentScreen = 'assembly';
