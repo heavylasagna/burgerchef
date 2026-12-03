@@ -8,13 +8,9 @@ import {
   registerHook,
   callHook,
   getModeKey,
-  saveStock,
-  saveDirtyStock,
-  saveGlowingStock,
   saveGrillState,
   saveBoardState,
-  saveSinkState,
-  showToast
+  saveSinkState
 } from './state.js';
 import { SOUNDS, playSound } from './audio.js';
 
@@ -43,13 +39,15 @@ function saveMinigameState() {
     type, slotIndex, produceKey, rawId, unwashedId,
     isDirty, isGlowing, startedAt, durationMs,
     clicks, targetClicks, cursorPos, cursorDir,
-    greenStart, greenEnd, spots, status, isSuccess
+    greenStart, greenEnd, grillStep, grillTotalSteps,
+    spots, status, isSuccess
   } = activeMinigame;
   localStorage.setItem(getMinigameStorageKey(), JSON.stringify({
     type, slotIndex, produceKey, rawId, unwashedId,
     isDirty, isGlowing, startedAt, durationMs,
     clicks, targetClicks, cursorPos, cursorDir,
-    greenStart, greenEnd, spots, status, isSuccess
+    greenStart, greenEnd, grillStep, grillTotalSteps,
+    spots, status, isSuccess
   }));
 }
 
@@ -155,7 +153,21 @@ function spawnSinkWaterSplash(containerEl, xPct, yPct) {
   }
 }
 
-function applyMinigameOutcome(mg, success, reasonText = '') {
+function getGrillStageParams(stepIndex) {
+  // 3 этапа: полоска становится уже, белый курсор двигается быстрее
+  const widths = [24, 17, 11];
+  const speeds = [105, 145, 185];
+  const idx = Math.max(0, Math.min(2, stepIndex));
+  const width = widths[idx];
+  const start = 15 + Math.floor(Math.random() * (85 - width - 15));
+  return {
+    greenStart: start,
+    greenEnd: start + width,
+    speed: speeds[idx]
+  };
+}
+
+function applyMinigameOutcome(mg, success) {
   if (!mg || mg.status === 'finished') return;
   mg.status = 'finished';
   mg.isSuccess = Boolean(success);
@@ -183,7 +195,10 @@ function applyMinigameOutcome(mg, success, reasonText = '') {
       } else {
         slot.state = 'charred';
         slot.isGlowing = false;
+        const cfg = GRILLABLE_ITEMS[slot.rawId];
         if (imgEl) {
+          if (cfg && cfg.cookedImage) imgEl.src = cfg.cookedImage;
+          imgEl.classList.remove('orange-glow-item');
           imgEl.classList.add('mg-anim-shake', 'charred');
         }
         playSound(SOUNDS.burnt);
@@ -197,7 +212,7 @@ function applyMinigameOutcome(mg, success, reasonText = '') {
       if (success) {
         slot.state = 'ready';
         slot.notified = true;
-        slot.yieldCount = 6; // стандартные 3 + 3 бонусные единицы
+        slot.yieldCount = 6; // стандартные 3 + 3 бонусные
         slot.isSpoiled = false;
         const cfg = BOARD_PRODUCE_ITEMS[slot.produceKey];
         if (imgEl && cfg) {
@@ -206,13 +221,15 @@ function applyMinigameOutcome(mg, success, reasonText = '') {
         }
         playSound(SOUNDS.complete);
       } else {
-        slot.state = 'spoiled';
+        // Не портим продукт: просто выдаём 1 штуку с сохранением исходных свойств
+        slot.state = 'ready';
         slot.notified = true;
         slot.yieldCount = 1;
-        slot.isSpoiled = true;
-        slot.isGlowing = false;
-        if (imgEl) {
-          imgEl.classList.add('mg-anim-shake', 'spoiled-filter');
+        slot.isSpoiled = false;
+        const cfg = BOARD_PRODUCE_ITEMS[slot.produceKey];
+        if (imgEl && cfg) {
+          imgEl.src = cfg.slicedImage;
+          imgEl.classList.add('mg-anim-shake');
         }
         playSound(SOUNDS.wrongOrder);
       }
@@ -240,7 +257,7 @@ function applyMinigameOutcome(mg, success, reasonText = '') {
         slot.isGlowing = false;
         slot.isDirtyResult = true;
         if (imgEl) {
-          imgEl.classList.add('mg-anim-shake');
+          imgEl.classList.add('mg-anim-shake', 'unwashed-filter');
         }
         playSound(SOUNDS.wrongOrder);
       }
@@ -252,15 +269,13 @@ function applyMinigameOutcome(mg, success, reasonText = '') {
   if (statusBanner) {
     statusBanner.className = `mg-result-banner show ${success ? 'success' : 'fail'}`;
     if (success) {
-      if (mg.type === 'grill') statusBanner.innerText = '✨ PERFECT FLIP! Ready + Orange Glow!';
-      else if (mg.type === 'board') statusBanner.innerText = '🔪 SUPER SLICE! +3 Bonus Yield!';
-      else statusBanner.innerText = '🧼 SPARKLING CLEAN! + Orange Glow!';
+      if (mg.type === 'grill') statusBanner.innerText = 'Success! Bonus reward for this item.';
+      else if (mg.type === 'board') statusBanner.innerText = 'Success! Bonus items granted.';
+      else statusBanner.innerText = 'Success! Bonus reward for this item.';
     } else {
-      statusBanner.innerText = reasonText || (
-        mg.type === 'grill' ? '🔥 BURNT! Too slow or missed!' :
-        mg.type === 'board' ? '🥀 SPOILED! Not enough cuts!' :
-        '💧 STILL DIRTY! Time ran out!'
-      );
+      if (mg.type === 'grill') statusBanner.innerText = 'Fail! This item burned.';
+      else if (mg.type === 'board') statusBanner.innerText = 'Fail! You lost some items.';
+      else statusBanner.innerText = "Fail! Can't be washed again.";
     }
   }
 
@@ -274,26 +289,41 @@ function buildGrillMinigameUI(overlay, mg) {
   const imgSrc = cfg ? cfg.rawImage : '';
   const glowClass = mg.isGlowing ? 'orange-glow-item' : '';
   const dirtyClass = mg.isDirty ? 'unwashed-filter' : '';
+  const totalSteps = mg.grillTotalSteps || 3;
+  const currentStep = mg.grillStep || 0;
 
   overlay.innerHTML = `
     <div class="mg-window mg-theme-grill" role="dialog" aria-modal="true">
-      <div class="mg-header">
-        <span class="mg-title">🔥 Perfect Flip</span>
-        <span class="mg-hint">Tap / Click or press SPACE in the green zone!</span>
+      <div class="mg-header mg-header-centered">
+        <span class="mg-hint-center">Click when the white bar lands on the green zone</span>
+      </div>
+      <div class="mg-grill-steps-row" id="mgGrillStepsRow">
+        ${Array.from({ length: totalSteps }, (_, i) => `<span class="mg-step-dot ${i < currentStep ? 'done' : (i === currentStep ? 'current' : '')}"></span>`).join('')}
       </div>
       <div class="mg-grill-track-wrapper">
         <div class="mg-grill-track" id="mgGrillTrack">
-          <div class="mg-grill-green-zone" style="left:${mg.greenStart}%; width:${mg.greenEnd - mg.greenStart}%;"></div>
+          <div class="mg-grill-green-zone" id="mgGrillGreenZone" style="left:${mg.greenStart}%; width:${mg.greenEnd - mg.greenStart}%;"></div>
           <div class="mg-grill-cursor" id="mgGrillCursor" style="left:${mg.cursorPos}%;"></div>
         </div>
       </div>
       <div class="mg-stage-box mg-grill-surface" id="mgGrillTapArea">
-        <img src="${imgSrc}" alt="${cfg?.name || 'Item'}" class="mg-product-img ${dirtyClass} ${glowClass}">
+        <img src="${imgSrc}" alt="${cfg?.name || 'Item'}" class="mg-product-img ${dirtyClass} ${glowClass}" id="mgGrillProductImg">
         <div class="mg-result-banner"></div>
       </div>
-      <button type="button" class="mg-action-btn" id="mgGrillActionBtn">FLIP NOW!</button>
+      <button type="button" class="mg-action-btn" id="mgGrillActionBtn">Flip</button>
     </div>
   `;
+
+  const productImg = overlay.querySelector('#mgGrillProductImg');
+  const greenZoneEl = overlay.querySelector('#mgGrillGreenZone');
+
+  const updateStepsDots = () => {
+    const row = document.getElementById('mgGrillStepsRow');
+    if (!row) return;
+    row.innerHTML = Array.from({ length: totalSteps }, (_, i) =>
+      `<span class="mg-step-dot ${i < activeMinigame.grillStep ? 'done' : (i === activeMinigame.grillStep ? 'current' : '')}"></span>`
+    ).join('');
+  };
 
   const triggerAttempt = (e) => {
     if (e) {
@@ -301,8 +331,42 @@ function buildGrillMinigameUI(overlay, mg) {
       e.stopPropagation();
     }
     if (!activeMinigame || activeMinigame.status !== 'playing') return;
+
     const hit = activeMinigame.cursorPos >= activeMinigame.greenStart && activeMinigame.cursorPos <= activeMinigame.greenEnd;
-    applyMinigameOutcome(activeMinigame, hit, hit ? '' : '💥 MISSED THE ZONE!');
+    if (!hit) {
+      applyMinigameOutcome(activeMinigame, false);
+      return;
+    }
+
+    activeMinigame.grillStep = (activeMinigame.grillStep || 0) + 1;
+    if (productImg) {
+      productImg.classList.remove('mg-anim-flip');
+      void productImg.offsetWidth;
+      productImg.classList.add('mg-anim-flip');
+      if (cfg) {
+        if (activeMinigame.grillStep === 1 && cfg.flip1Image) productImg.src = cfg.flip1Image;
+        else if (activeMinigame.grillStep === 2 && cfg.flip2Image) productImg.src = cfg.flip2Image;
+      }
+    }
+
+    if (activeMinigame.grillStep >= totalSteps) {
+      updateStepsDots();
+      applyMinigameOutcome(activeMinigame, true);
+      return;
+    }
+
+    playSound(SOUNDS.buttons);
+    const nextStage = getGrillStageParams(activeMinigame.grillStep);
+    activeMinigame.greenStart = nextStage.greenStart;
+    activeMinigame.greenEnd = nextStage.greenEnd;
+    activeMinigame.cursorSpeed = nextStage.speed;
+
+    if (greenZoneEl) {
+      greenZoneEl.style.left = `${activeMinigame.greenStart}%`;
+      greenZoneEl.style.width = `${activeMinigame.greenEnd - activeMinigame.greenStart}%`;
+    }
+    updateStepsDots();
+    saveMinigameState();
   };
 
   overlay.querySelector('#mgGrillTapArea')?.addEventListener('pointerdown', triggerAttempt);
@@ -326,7 +390,7 @@ function buildGrillMinigameUI(overlay, mg) {
     const dt = Math.min(0.1, (nowTs - lastTs) / 1000);
     lastTs = nowTs;
 
-    const speed = 115; // % в секунду
+    const speed = activeMinigame.cursorSpeed || 105;
     activeMinigame.cursorPos += activeMinigame.cursorDir * speed * dt;
     if (activeMinigame.cursorPos >= 100) {
       activeMinigame.cursorPos = 100;
@@ -351,8 +415,7 @@ function buildBoardMinigameUI(overlay, mg) {
 
   overlay.innerHTML = `
     <div class="mg-window mg-theme-board" role="dialog" aria-modal="true">
-      <div class="mg-header">
-        <span class="mg-title">🔪 Rapid Chop</span>
+      <div class="mg-header mg-header-centered">
         <span class="mg-timer" id="mgBoardTimer">5.00s</span>
       </div>
       <div class="mg-progress-row">
@@ -366,7 +429,7 @@ function buildBoardMinigameUI(overlay, mg) {
         <div class="mg-particles-layer" id="mgBoardParticles"></div>
         <div class="mg-result-banner"></div>
       </div>
-      <div class="mg-footer-note">Tap / Click the produce ${mg.targetClicks} times!</div>
+      <div class="mg-footer-note">Click the item quickly</div>
     </div>
   `;
 
@@ -419,7 +482,10 @@ function buildBoardMinigameUI(overlay, mg) {
     const elapsed = Date.now() - activeMinigame.startedAt;
     const remainingMs = Math.max(0, activeMinigame.durationMs - elapsed);
     const timerEl = document.getElementById('mgBoardTimer');
-    if (timerEl) timerEl.innerText = `${(remainingMs / 1000).toFixed(2)}s`;
+    if (timerEl) {
+      timerEl.innerText = `${(remainingMs / 1000).toFixed(2)}s`;
+      timerEl.classList.toggle('low-time', remainingMs <= 1500);
+    }
 
     if (remainingMs <= 0) {
       const won = activeMinigame.clicks >= activeMinigame.targetClicks;
@@ -441,8 +507,7 @@ function buildSinkMinigameUI(overlay, mg) {
 
   overlay.innerHTML = `
     <div class="mg-window mg-theme-sink" role="dialog" aria-modal="true">
-      <div class="mg-header">
-        <span class="mg-title">🧼 Scrub the Spots</span>
+      <div class="mg-header mg-header-centered">
         <span class="mg-timer" id="mgSinkTimer">10.0s</span>
       </div>
       <div class="mg-progress-row">
@@ -459,7 +524,7 @@ function buildSinkMinigameUI(overlay, mg) {
         <div class="mg-sponge-cursor" id="mgSpongeCursor">🧽</div>
         <div class="mg-result-banner"></div>
       </div>
-      <div class="mg-footer-note">Move the sponge over all dirt spots!</div>
+      <div class="mg-footer-note">Move the sponge to remove dirt.</div>
     </div>
   `;
 
@@ -507,10 +572,11 @@ function buildSinkMinigameUI(overlay, mg) {
       const spotCenterX = layerRect.left + (spot.x / 100) * layerRect.width;
       const spotCenterY = layerRect.top + (spot.y / 100) * layerRect.height;
       const dist = Math.hypot(clientX - spotCenterX, clientY - spotCenterY);
-      const hitRadius = spot.radius + 26;
+      const hitRadius = spot.radius + 20;
 
       if (dist <= hitRadius) {
-        spot.hp = Math.max(0, spot.hp - 0.14);
+        // Замедленное оттирание пятен
+        spot.hp = Math.max(0, spot.hp - 0.045);
         scrubbedAny = true;
         const spotEl = spotsLayer.querySelector(`[data-spot-idx="${idx}"]`);
         if (spotEl) {
@@ -526,7 +592,7 @@ function buildSinkMinigameUI(overlay, mg) {
 
     if (scrubbedAny) {
       const now = Date.now();
-      if (now - lastSplashTime > 120) {
+      if (now - lastSplashTime > 140) {
         lastSplashTime = now;
         const xPct = (relX / Math.max(1, areaRect.width)) * 100;
         const yPct = (relY / Math.max(1, areaRect.height)) * 100;
@@ -571,7 +637,10 @@ function buildSinkMinigameUI(overlay, mg) {
     const elapsed = Date.now() - activeMinigame.startedAt;
     const remainingMs = Math.max(0, activeMinigame.durationMs - elapsed);
     const timerEl = document.getElementById('mgSinkTimer');
-    if (timerEl) timerEl.innerText = `${(remainingMs / 1000).toFixed(1)}s`;
+    if (timerEl) {
+      timerEl.innerText = `${(remainingMs / 1000).toFixed(1)}s`;
+      timerEl.classList.toggle('low-time', remainingMs <= 2500);
+    }
 
     if (remainingMs <= 0) {
       const allClean = activeMinigame.spots.every(s => s.hp <= 0);
@@ -602,7 +671,7 @@ function mountMinigame(mg) {
   const remainingGlobal = Math.max(500, GLOBAL_TIMEOUT_MS - elapsed);
   timeoutTimerId = setTimeout(() => {
     if (activeMinigame && activeMinigame.status === 'playing') {
-      applyMinigameOutcome(activeMinigame, false, '⌛ TIME OUT!');
+      applyMinigameOutcome(activeMinigame, false);
     }
   }, remainingGlobal);
 }
@@ -615,8 +684,7 @@ export function tryStartStationMinigame(type, slotIndex) {
   if (type === 'grill') {
     const slot = state.grillSlots[slotIndex];
     if (!slot) return false;
-    const greenWidth = 22;
-    const greenStart = 25 + Math.floor(Math.random() * (75 - greenWidth - 25));
+    const stage0 = getGrillStageParams(0);
     mountMinigame({
       type: 'grill',
       slotIndex,
@@ -627,8 +695,11 @@ export function tryStartStationMinigame(type, slotIndex) {
       durationMs: GLOBAL_TIMEOUT_MS,
       cursorPos: 0,
       cursorDir: 1,
-      greenStart,
-      greenEnd: greenStart + greenWidth,
+      cursorSpeed: stage0.speed,
+      greenStart: stage0.greenStart,
+      greenEnd: stage0.greenEnd,
+      grillStep: 0,
+      grillTotalSteps: 3,
       status: 'playing',
       isSuccess: false
     });
@@ -723,7 +794,7 @@ export function restoreActiveMinigameIfNeeded() {
   const elapsed = Date.now() - (saved.startedAt || Date.now());
   if (elapsed >= GLOBAL_TIMEOUT_MS || saved.status === 'finished') {
     mountMinigame({ ...saved, status: 'playing' });
-    applyMinigameOutcome(activeMinigame, Boolean(saved.isSuccess), '⌛ TIME OUT!');
+    applyMinigameOutcome(activeMinigame, Boolean(saved.isSuccess));
     return;
   }
 
