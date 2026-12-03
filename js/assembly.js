@@ -5,8 +5,7 @@ import {
   GRILLABLE_ITEMS,
   BOARD_PRODUCE_ITEMS,
   SINK_WASHABLE_ITEMS,
-  RAW_ITEM_POISON_CHANCE,
-  ASSEMBLY_RAW_FALLBACK
+  RAW_ITEM_POISON_CHANCE
 } from './config.js';
 import {
   state,
@@ -378,9 +377,7 @@ export function renderIngredientsMenu(savedScroll = null) {
     const availableStock = getAssemblyAvailableStock(item.id);
     const isOut = state.currentGameMode !== 'sandbox' && availableStock <= 0;
     const countText = state.currentGameMode === 'sandbox' ? '∞' : `x${availableStock}`;
-    const rawId = ASSEMBLY_RAW_FALLBACK[item.id];
-    const hasGlow = (state.glowingStock[item.id] ?? 0) > 0 || (rawId && (state.glowingStock[rawId] ?? 0) > 0);
-    return `<div class="ingredient-card ${state.currentBurger.length >= MAX_INGREDIENTS || state.isEating || isOut ? 'disabled' : ''}" onclick="window.handleAssemblyClick('${item.id}')"><img src="${item.image}" alt="${item.name}" class="${hasGlow ? 'orange-glow-item' : ''}"><div class="ingredient-info-row"><span class="ingredient-name">${item.name}</span><span class="ingredient-stock-count">${countText}</span></div></div>`;
+    return `<div class="ingredient-card ${state.currentBurger.length >= MAX_INGREDIENTS || state.isEating || isOut ? 'disabled' : ''}" onclick="window.handleAssemblyClick('${item.id}')"><img src="${item.image}" alt="${item.name}"><div class="ingredient-info-row"><span class="ingredient-name">${item.name}</span><span class="ingredient-stock-count">${countText}</span></div></div>`;
   }).join('');
 
   renderPanelWithTabs({
@@ -411,8 +408,7 @@ export function renderGrillIngredientsMenu(savedScroll = null) {
     const rawId = Object.keys(GRILLABLE_ITEMS).find(k => GRILLABLE_ITEMS[k] === item);
     const stock = state.ingredientStock[rawId] ?? 0;
     const isOut = state.currentGameMode !== 'sandbox' && stock <= 0;
-    const hasGlow = (state.glowingStock[rawId] ?? 0) > 0;
-    return `<div class="ingredient-card ${isOut ? 'disabled' : ''}" onclick="window.handleGrillAddClick('${rawId}')"><div class="ingredient-info-row"><img src="${item.menuImage || item.rawImage}" alt="${item.name}" class="${hasGlow ? 'orange-glow-item' : ''}"><span class="ingredient-name">${item.name}</span></div><span class="ingredient-stock-count">${state.currentGameMode === 'sandbox' ? '∞' : 'x' + stock}</span></div>`;
+    return `<div class="ingredient-card ${isOut ? 'disabled' : ''}" onclick="window.handleGrillAddClick('${rawId}')"><div class="ingredient-info-row"><img src="${item.menuImage || item.rawImage}" alt="${item.name}"><span class="ingredient-name">${item.name}</span></div><span class="ingredient-stock-count">${state.currentGameMode === 'sandbox' ? '∞' : 'x' + stock}</span></div>`;
   }).join('');
 
   renderPanelWithTabs({
@@ -463,9 +459,7 @@ export function renderBoardUncutMenu(savedScroll = null) {
     const dirtyStockCount = item.dirtyUncutId ? (state.ingredientStock[item.dirtyUncutId] ?? 0) : 0;
     const total = cleanStock + dirtyStockCount;
     const isOut = state.currentGameMode !== 'sandbox' && total <= 0;
-    const hasGlow = (state.glowingStock[item.cleanUncutId] ?? 0) > 0 || (item.dirtyUncutId && (state.glowingStock[item.dirtyUncutId] ?? 0) > 0);
-    const hasOnlyDirty = cleanStock <= 0 && dirtyStockCount > 0;
-    return `<div class="ingredient-card ${isOut ? 'disabled' : ''}" onclick="window.handleBoardAddClick('${item.key}')"><div class="ingredient-info-row"><img src="${item.rawImage}" alt="${item.name}" class="${hasOnlyDirty ? 'unwashed-filter' : ''} ${hasGlow ? 'orange-glow-item' : ''}"><span class="ingredient-name">${item.name}</span></div><span class="ingredient-stock-count">${state.currentGameMode === 'sandbox' ? '∞' : 'x' + total}</span></div>`;
+    return `<div class="ingredient-card ${isOut ? 'disabled' : ''}" onclick="window.handleBoardAddClick('${item.key}')"><div class="ingredient-info-row"><img src="${item.rawImage}" alt="${item.name}"><span class="ingredient-name">${item.name}</span></div><span class="ingredient-stock-count">${state.currentGameMode === 'sandbox' ? '∞' : 'x' + total}</span></div>`;
   }).join('');
 
   renderPanelWithTabs({
@@ -514,7 +508,7 @@ export function renderSinkUnwashedMenu(savedScroll = null) {
     const unwashedId = Object.keys(SINK_WASHABLE_ITEMS).find(k => SINK_WASHABLE_ITEMS[k] === item);
     const stock = state.ingredientStock[unwashedId] ?? 0;
     const isOut = state.currentGameMode !== 'sandbox' && stock <= 0;
-    return `<div class="ingredient-card ${isOut ? 'disabled' : ''}" onclick="window.handleSinkAddClick('${unwashedId}')"><div class="ingredient-info-row"><img src="${item.rawImage}" alt="${item.name}" class="unwashed-filter"><span class="ingredient-name">${item.name}</span></div><span class="ingredient-stock-count">${state.currentGameMode === 'sandbox' ? '∞' : 'x' + stock}</span></div>`;
+    return `<div class="ingredient-card ${isOut ? 'disabled' : ''}" onclick="window.handleSinkAddClick('${unwashedId}')"><div class="ingredient-info-row"><img src="${item.rawImage}" alt="${item.name}"><span class="ingredient-name">${item.name}</span></div><span class="ingredient-stock-count">${state.currentGameMode === 'sandbox' ? '∞' : 'x' + stock}</span></div>`;
   }).join('');
 
   renderPanelWithTabs({
