@@ -72,9 +72,16 @@ export function setMusicVolumeLevel(val) {
 export function playSound(audio) {
   if (!audio) return;
   try {
-    audio.currentTime = 0;
-    audio.volume = sfxVolumeLevel;
-    audio.play().catch(() => {});
+    const vol = Math.max(0, Math.min(1, Number(sfxVolumeLevel) || 0));
+    if (vol <= 0) return;
+
+    const node = audio.src ? audio.cloneNode() : audio;
+    node.currentTime = 0;
+    node.volume = vol;
+    const p = node.play();
+    if (p && typeof p.catch === 'function') {
+      p.catch(() => {});
+    }
   } catch (e) {}
 }
 
