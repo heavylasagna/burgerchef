@@ -60,29 +60,74 @@ export function setupWheelScrollForContainer(tabsEl) {
   }, { passive: false });
 }
 
+export function updatePutAwayButtonState() {
+  const putAwayBtn = document.getElementById('putAwayFloatingBtn');
+  if (!putAwayBtn) return;
+  putAwayBtn.classList.toggle('active', Boolean(state.isPutAwayMode));
+}
+
+export function setPutAwayMode(enabled, silent = false) {
+  const next = Boolean(enabled);
+  if (state.isPutAwayMode === next) {
+    updatePutAwayButtonState();
+    return;
+  }
+  state.isPutAwayMode = next;
+  if (next && state.isBinSelectMode) {
+    exitBinSelectMode(true);
+  }
+  if (!silent) playSound(SOUNDS.buttons);
+  updatePutAwayButtonState();
+  if (state.currentScreen === 'grill') renderGrill();
+  else if (state.currentScreen === 'board') renderBoard();
+  else if (state.currentScreen === 'sink') renderSink();
+}
+
+export function togglePutAwayMode() {
+  if (!['grill', 'board', 'sink'].includes(state.currentScreen)) return;
+  setPutAwayMode(!state.isPutAwayMode, false);
+}
+
 export function positionServeButtonOnMobile() {
   const serveFloatingBtn = document.getElementById('serveFloatingBtn');
+  const putAwayFloatingBtn = document.getElementById('putAwayFloatingBtn');
   const rightPanel = document.getElementById('rightPanel');
-  if (!serveFloatingBtn) return;
 
-  if (window.innerWidth > 900) {
-    serveFloatingBtn.style.top = '';
-    serveFloatingBtn.classList.remove('hidden-serve-btn');
-    return;
+  if (serveFloatingBtn) {
+    if (window.innerWidth > 900) {
+      serveFloatingBtn.style.top = '';
+      serveFloatingBtn.classList.remove('hidden-serve-btn');
+    } else {
+      const hasOrderOrMode = state.currentActiveOrder !== null || getCurrentSpeed() !== 'no-orders';
+      const shouldShow = state.currentScreen === 'assembly' && hasOrderOrMode && !document.body.classList.contains('ui-hidden');
+
+      if (!shouldShow || !rightPanel) {
+        serveFloatingBtn.classList.add('hidden-serve-btn');
+      } else {
+        serveFloatingBtn.classList.remove('hidden-serve-btn');
+        const panelRect = rightPanel.getBoundingClientRect();
+        const btnHeight = serveFloatingBtn.offsetHeight || 32;
+        serveFloatingBtn.style.top = `${Math.max(8, panelRect.top - btnHeight - 6)}px`;
+      }
+    }
   }
 
-  const hasOrderOrMode = state.currentActiveOrder !== null || getCurrentSpeed() !== 'no-orders';
-  const shouldShow = state.currentScreen === 'assembly' && hasOrderOrMode && !document.body.classList.contains('ui-hidden');
-
-  if (!shouldShow || !rightPanel) {
-    serveFloatingBtn.classList.add('hidden-serve-btn');
-    return;
+  if (putAwayFloatingBtn) {
+    const isStation = ['grill', 'board', 'sink'].includes(state.currentScreen);
+    const shouldShowStationBtn = isStation && !document.body.classList.contains('ui-hidden');
+    if (!shouldShowStationBtn) {
+      putAwayFloatingBtn.classList.add('hidden-serve-btn');
+    } else {
+      putAwayFloatingBtn.classList.remove('hidden-serve-btn');
+      if (window.innerWidth <= 900 && rightPanel) {
+        const panelRect = rightPanel.getBoundingClientRect();
+        const btnHeight = putAwayFloatingBtn.offsetHeight || 32;
+        putAwayFloatingBtn.style.top = `${Math.max(8, panelRect.top - btnHeight - 6)}px`;
+      } else {
+        putAwayFloatingBtn.style.top = '';
+      }
+    }
   }
-
-  serveFloatingBtn.classList.remove('hidden-serve-btn');
-  const panelRect = rightPanel.getBoundingClientRect();
-  const btnHeight = serveFloatingBtn.offsetHeight || 32;
-  serveFloatingBtn.style.top = `${Math.max(8, panelRect.top - btnHeight - 6)}px`;
 }
 
 export function updateActionButtonsVisibility() {
@@ -91,6 +136,7 @@ export function updateActionButtonsVisibility() {
   const squeezeBtn = document.getElementById('squeezeBtn');
   const eatBtn = document.getElementById('eatBtn');
   const serveFloatingBtn = document.getElementById('serveFloatingBtn');
+  const putAwayFloatingBtn = document.getElementById('putAwayFloatingBtn');
   const submitOrderBtn = document.getElementById('submitOrderBtn');
   const forceOrderBtn = document.getElementById('forceOrderBtn');
   const skipOrderBtn = document.getElementById('skipOrderBtn');
@@ -110,13 +156,30 @@ export function updateActionButtonsVisibility() {
   const hasOrderOrMode = state.currentActiveOrder !== null || currentSpeed !== 'no-orders';
 
   if (serveFloatingBtn) {
-    if (isMobile) {
+    if (isSpecialScreen) {
+      serveFloatingBtn.style.display = 'none';
+      serveFloatingBtn.classList.add('hidden-serve-btn');
+    } else if (isMobile) {
       serveFloatingBtn.style.display = '';
       positionServeButtonOnMobile();
     } else {
       serveFloatingBtn.classList.remove('hidden-serve-btn');
-      serveFloatingBtn.style.display = (isSpecialScreen || state.currentScreen !== 'assembly' || !hasOrderOrMode) ? 'none' : 'flex';
+      serveFloatingBtn.style.display = (state.currentScreen !== 'assembly' || !hasOrderOrMode) ? 'none' : 'flex';
     }
+  }
+
+  if (putAwayFloatingBtn) {
+    if (!isSpecialScreen) {
+      putAwayFloatingBtn.style.display = 'none';
+      putAwayFloatingBtn.classList.add('hidden-serve-btn');
+    } else if (isMobile) {
+      putAwayFloatingBtn.style.display = '';
+      positionServeButtonOnMobile();
+    } else {
+      putAwayFloatingBtn.classList.remove('hidden-serve-btn');
+      putAwayFloatingBtn.style.display = 'flex';
+    }
+    updatePutAwayButtonState();
   }
 
   if (submitOrderBtn) submitOrderBtn.style.display = (!isMobile || isSpecialScreen || state.currentScreen !== 'assembly' || !hasOrderOrMode) ? 'none' : 'flex';
@@ -154,6 +217,7 @@ export function updateStationNotificationDots() {
 }
 
 export function enterBinSelectMode() {
+  if (state.isPutAwayMode) setPutAwayMode(false, true);
   state.isBinSelectMode = true;
   state.selectedGrillIndicesForBin = [];
   state.selectedBoardIndicesForBin = [];
@@ -165,16 +229,18 @@ export function enterBinSelectMode() {
   if (state.currentScreen === 'sink') renderSink();
 }
 
-export function exitBinSelectMode() {
+export function exitBinSelectMode(silentRender = false) {
   state.isBinSelectMode = false;
   state.selectedGrillIndicesForBin = [];
   state.selectedBoardIndicesForBin = [];
   state.selectedSinkIndicesForBin = [];
   const bar = document.getElementById('binConfirmBar');
   if (bar) bar.remove();
-  if (state.currentScreen === 'grill') renderGrill();
-  if (state.currentScreen === 'board') renderBoard();
-  if (state.currentScreen === 'sink') renderSink();
+  if (!silentRender) {
+    if (state.currentScreen === 'grill') renderGrill();
+    if (state.currentScreen === 'board') renderBoard();
+    if (state.currentScreen === 'sink') renderSink();
+  }
 }
 
 function showBinConfirmBar() {
@@ -202,13 +268,17 @@ window.exitBinSelectMode = exitBinSelectMode;
 
 export function switchScreen(screen, silent = false) {
   if (!silent) playSound(SOUNDS.buttons);
+  if (state.currentScreen !== screen || state.isPutAwayMode) {
+    state.isPutAwayMode = false;
+    updatePutAwayButtonState();
+  }
   state.currentScreen = screen;
   localStorage.setItem('burger_current_screen', screen);
 
   if (screen !== 'board') manageCuttingAudio(false);
   if (screen !== 'sink') manageWashingAudio(false);
   if (screen !== 'grill') manageSizzlingAudio(false);
-  if (state.isBinSelectMode) exitBinSelectMode();
+  if (state.isBinSelectMode) exitBinSelectMode(true);
 
   ['assembly', 'grill', 'board', 'sink'].forEach(sc => {
     const btn = document.getElementById(`switchTo${sc[0].toUpperCase() + sc.slice(1)}Btn`);
@@ -227,8 +297,6 @@ export function switchScreen(screen, silent = false) {
   if (desktopSaucesGroup) desktopSaucesGroup.classList.toggle('hidden-on-grill', screen !== 'assembly');
   if (mobileSaucesGroup) mobileSaucesGroup.classList.toggle('hidden-on-grill', screen !== 'assembly');
 
-  exitBinSelectMode();
-
   if (screen === 'assembly') { renderIngredientsMenu(); updateBurgerDisplay(false); }
   else if (screen === 'grill') { renderGrillIngredientsMenu(); renderGrillCookedInventory(); initGrillStructure(); renderGrill(); }
   else if (screen === 'board') { renderBoardUncutMenu(); renderBoardSlicedInventory(); initBoardStructure(); renderBoard(); }
@@ -236,6 +304,7 @@ export function switchScreen(screen, silent = false) {
 
   updateActionButtonsVisibility();
   updateStationNotificationDots();
+  positionServeButtonOnMobile();
   requestAnimationFrame(() => positionMusicToast());
 }
 
@@ -637,6 +706,7 @@ export function handleSqueezeClick() {
 export function handleResetClick() {
   playSound(SOUNDS.buttons);
   if (['grill', 'board', 'sink'].includes(state.currentScreen)) {
+    if (state.isPutAwayMode) setPutAwayMode(false, true);
     if (state.isBinSelectMode) exitBinSelectMode();
     else enterBinSelectMode();
     return;
@@ -696,3 +766,4 @@ registerHook('renderBoardSlicedInventory', renderBoardSlicedInventory);
 registerHook('renderSinkUnwashedMenu', renderSinkUnwashedMenu);
 registerHook('renderSinkWashedInventory', renderSinkWashedInventory);
 registerHook('updateStationNotificationDots', updateStationNotificationDots);
+registerHook('updatePutAwayButtonState', updatePutAwayButtonState);
