@@ -59,6 +59,7 @@ import {
   positionTutorialElements,
   getActiveTutorialTarget
 } from './modals.js';
+import { restoreActiveMinigameIfNeeded } from './minigames.js';
 
 registerHook('showToast', showToast);
 
@@ -164,6 +165,7 @@ document.addEventListener('DOMContentLoaded', () => {
   showWelcomeModalIfNeeded();
   updateQuestsBadge();
   updateAchievementsBadge();
+  restoreActiveMinigameIfNeeded();
 
   setInterval(() => { updateSinkLogic(); if (state.currentScreen === 'sink') renderSink(); else updateStationNotificationDots(); }, 50);
   setInterval(() => { updateBoardLogic(); if (state.currentScreen === 'board') renderBoard(); else updateStationNotificationDots(); }, 50);
