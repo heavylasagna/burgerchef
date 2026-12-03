@@ -78,6 +78,7 @@ import {
   stopIndecisiveDiceLoop,
   formatTime
 } from './orders.js';
+import { abortMinigameOnReset } from './minigames.js';
 
 let activeInventoryTab = 'all';
 let activeShopTab = 'all';
@@ -622,6 +623,13 @@ export function updateSpeedButtonsUI(speed) {
   document.querySelectorAll('.speed-btn').forEach(btn => btn.classList.toggle('active', btn.getAttribute('data-speed') === speed));
 }
 
+export function updateMinigamesToggleUI() {
+  const onBtn = document.getElementById('minigamesOnBtn');
+  const offBtn = document.getElementById('minigamesOffBtn');
+  onBtn?.classList.toggle('active', Boolean(state.minigamesEnabled));
+  offBtn?.classList.toggle('active', !state.minigamesEnabled);
+}
+
 export function applyGameMode(mode) {
   const previousMode = state.currentGameMode;
   state.currentGameMode = mode;
@@ -869,6 +877,7 @@ export function initModalsAndSettings() {
   document.getElementById('closeQuestsModal')?.addEventListener('click', () => { questsModal?.classList.remove('open'); document.body.classList.remove('modal-open'); });
 
   document.getElementById('openSettingsBtn')?.addEventListener('click', () => {
+    updateMinigamesToggleUI();
     settingsModal?.classList.add('open');
     document.body.classList.add('modal-open');
     musicToastEl?.classList.remove('visible');
@@ -878,6 +887,20 @@ export function initModalsAndSettings() {
     document.body.classList.remove('modal-open');
     positionMusicToast();
   });
+
+  document.getElementById('minigamesOnBtn')?.addEventListener('click', () => {
+    playSound(SOUNDS.buttons);
+    state.minigamesEnabled = true;
+    localStorage.setItem('burger_minigames_enabled', 'true');
+    updateMinigamesToggleUI();
+  });
+  document.getElementById('minigamesOffBtn')?.addEventListener('click', () => {
+    playSound(SOUNDS.buttons);
+    state.minigamesEnabled = false;
+    localStorage.setItem('burger_minigames_enabled', 'false');
+    updateMinigamesToggleUI();
+  });
+  updateMinigamesToggleUI();
 
   document.getElementById('modeSandboxBtn')?.addEventListener('click', () => applyGameMode('sandbox'));
   document.getElementById('modeCasualBtn')?.addEventListener('click', () => applyGameMode('casual'));
@@ -949,17 +972,26 @@ export function initModalsAndSettings() {
 
   document.getElementById('hardResetBtn')?.addEventListener('click', () => {
     if (!confirm('⚠️ WARNING: Reset all data, settings, screen and show welcome screen?')) return;
+    abortMinigameOnReset();
     stopAllStationAudio();
     stopMusicPlayback();
 
     const modes = ['sandbox', 'casual', 'turbo'];
-    const modeKeys = ['saved_burger_stack', 'burger_money', 'burger_ingredient_stock', 'burger_dirty_stock', 'burger_grill_slots', 'burger_board_slots', 'burger_sink_slots', 'current_active_order', 'time_until_next_order', 'burger_daily_quests', 'burger_upgrades', 'burger_critic_modifier', 'burger_critic_cooldown'];
+    const modeKeys = [
+      'saved_burger_stack', 'burger_money', 'burger_ingredient_stock',
+      'burger_dirty_stock', 'burger_glowing_stock',
+      'burger_grill_slots', 'burger_board_slots', 'burger_sink_slots',
+      'current_active_order', 'time_until_next_order', 'burger_daily_quests',
+      'burger_upgrades', 'burger_critic_modifier', 'burger_critic_cooldown',
+      'burger_active_minigame'
+    ];
     modes.forEach(m => modeKeys.forEach(k => localStorage.removeItem(`${k}_${m}`)));
-    ['burger_game_mode', 'burger_mode_speeds', 'burger_current_screen', 'has_seen_welcome', 'burgerMakerTutorialCompleted', 'pinned_burger', 'burger_sfx_volume', 'burger_music_volume', 'burger_music_track_index', 'burger_music_playing', 'burger_music_position', 'unlocked_achievements', 'seen_achievements_badge'].forEach(k => localStorage.removeItem(k));
+    ['burger_game_mode', 'burger_mode_speeds', 'burger_current_screen', 'burger_minigames_enabled', 'has_seen_welcome', 'burgerMakerTutorialCompleted', 'pinned_burger', 'burger_sfx_volume', 'burger_music_volume', 'burger_music_track_index', 'burger_music_playing', 'burger_music_position', 'unlocked_achievements', 'seen_achievements_badge'].forEach(k => localStorage.removeItem(k));
 
     state.unlockedAchievements = {};
     state.pinnedBurger = null;
     state.currentActiveOrder = null;
+    state.minigamesEnabled = true;
     state.isEating = false;
     state.isSqueezed = false;
     state.modeSpeeds = { sandbox: 'no-orders', casual: 'no-orders' };
@@ -972,6 +1004,7 @@ export function initModalsAndSettings() {
     setPendingSeekTime(null);
     activeInventoryTab = activeShopTab = activeRecipeCategory = 'all';
     resetAssemblyUiState();
+    updateMinigamesToggleUI();
 
     ['inventorySearchInput', 'shopSearchInput', 'recipesSearchInput'].forEach(id => {
       const el = document.getElementById(id);
