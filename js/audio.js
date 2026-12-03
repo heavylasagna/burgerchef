@@ -75,13 +75,20 @@ export function playSound(audio) {
     const vol = Math.max(0, Math.min(1, Number(sfxVolumeLevel) || 0));
     if (vol <= 0) return;
 
-    const node = audio.src ? audio.cloneNode() : audio;
-    node.currentTime = 0;
-    node.volume = vol;
-    const p = node.play();
+    audio.currentTime = 0;
+    audio.volume = vol;
+    const p = audio.play();
     if (p && typeof p.catch === 'function') {
       p.catch(() => {});
     }
+  } catch (e) {}
+}
+
+export function stopSound(audio) {
+  if (!audio) return;
+  try {
+    audio.pause();
+    audio.currentTime = 0;
   } catch (e) {}
 }
 
