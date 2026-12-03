@@ -134,6 +134,20 @@ function syncSlotsAfterUpgradeChange(upgradeId) {
   }
 }
 
+function renderAchievementsList() {
+  const list = document.getElementById('achievementsList');
+  if (!list) return;
+  list.innerHTML = '';
+  SECRET_ACHIEVEMENTS.forEach(ach => {
+    const unlocked = Boolean(state.unlockedAchievements[ach.id]);
+    const row = document.createElement('div');
+    row.className = 'achievement-item';
+    row.style.opacity = unlocked ? '1' : '0.5';
+    row.innerHTML = `<div class="recipe-info" style="flex:1;"><h4>${ach.title}</h4><p>${unlocked ? ach.desc : 'Secret locked'}</p></div>`;
+    list.appendChild(row);
+  });
+}
+
 window.switchInventoryTab = (tab) => {
   activeInventoryTab = tab;
   normalizeSingleUpgradesTabInContainer('#inventoryTabs', 'switchInventoryTab', () => activeInventoryTab);
@@ -845,18 +859,7 @@ export function initModalsAndSettings() {
     playSound(SOUNDS.buttons);
     localStorage.setItem('seen_achievements_badge', 'true');
     updateAchievementsBadge();
-    const list = document.getElementById('achievementsList');
-    if (list) {
-      list.innerHTML = '';
-      SECRET_ACHIEVEMENTS.forEach(ach => {
-        const unlocked = Boolean(state.unlockedAchievements[ach.id]);
-        const row = document.createElement('div');
-        row.className = 'achievement-item';
-        row.style.opacity = unlocked ? '1' : '0.5';
-        row.innerHTML = `<div class="recipe-info" style="flex:1;"><h4>${ach.title}</h4><p>${unlocked ? ach.desc : 'Secret locked'}</p></div>`;
-        list.appendChild(row);
-      });
-    }
+    renderAchievementsList();
     achievementsModal?.classList.add('open');
     document.body.classList.add('modal-open');
   });
@@ -952,8 +955,9 @@ export function initModalsAndSettings() {
     const modes = ['sandbox', 'casual', 'turbo'];
     const modeKeys = ['saved_burger_stack', 'burger_money', 'burger_ingredient_stock', 'burger_dirty_stock', 'burger_grill_slots', 'burger_board_slots', 'burger_sink_slots', 'current_active_order', 'time_until_next_order', 'burger_daily_quests', 'burger_upgrades', 'burger_critic_modifier', 'burger_critic_cooldown'];
     modes.forEach(m => modeKeys.forEach(k => localStorage.removeItem(`${k}_${m}`)));
-    ['burger_game_mode', 'burger_mode_speeds', 'burger_current_screen', 'has_seen_welcome', 'burgerMakerTutorialCompleted', 'pinned_burger', 'burger_sfx_volume', 'burger_music_volume', 'burger_music_track_index', 'burger_music_playing', 'burger_music_position'].forEach(k => localStorage.removeItem(k));
+    ['burger_game_mode', 'burger_mode_speeds', 'burger_current_screen', 'has_seen_welcome', 'burgerMakerTutorialCompleted', 'pinned_burger', 'burger_sfx_volume', 'burger_music_volume', 'burger_music_track_index', 'burger_music_playing', 'burger_music_position', 'unlocked_achievements', 'seen_achievements_badge'].forEach(k => localStorage.removeItem(k));
 
+    state.unlockedAchievements = {};
     state.pinnedBurger = null;
     state.currentActiveOrder = null;
     state.isEating = false;
@@ -975,6 +979,8 @@ export function initModalsAndSettings() {
     });
 
     renderInventoryModal(); renderShopModal(); renderRecipesModal(0);
+    updateAchievementsBadge();
+    renderAchievementsList();
     if (sfxRange) sfxRange.value = 50; if (sfxVal) sfxVal.innerText = '50%';
     if (musicRange) musicRange.value = 5; if (musicVal) musicVal.innerText = '5%';
 
@@ -991,8 +997,10 @@ export function initModalsAndSettings() {
   document.getElementById('resetAchievementsBtn')?.addEventListener('click', () => {
     if (confirm('⚠️ Reset achievements?')) {
       localStorage.removeItem('unlocked_achievements');
+      localStorage.removeItem('seen_achievements_badge');
       state.unlockedAchievements = {};
       updateAchievementsBadge();
+      renderAchievementsList();
       showToast('Achievements reset', '', 'success');
     }
   });
