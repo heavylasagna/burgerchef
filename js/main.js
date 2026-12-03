@@ -35,6 +35,7 @@ import {
   updateActionButtonsVisibility,
   updateStationNotificationDots,
   positionServeButtonOnMobile,
+  togglePutAwayMode,
   handleSqueezeClick,
   handleResetClick,
   handleEatClick
@@ -119,6 +120,12 @@ document.addEventListener('DOMContentLoaded', () => {
   if (serveBtn) {
     serveBtn.classList.add('serve-btn-above-ingredients');
     serveBtn.addEventListener('click', submitHandler);
+  }
+
+  const putAwayBtn = document.getElementById('putAwayFloatingBtn');
+  if (putAwayBtn) {
+    putAwayBtn.classList.add('serve-btn-above-ingredients');
+    putAwayBtn.addEventListener('click', togglePutAwayMode);
   }
 
   document.getElementById('knifeBtn')?.addEventListener('click', () => {
