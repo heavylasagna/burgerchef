@@ -511,7 +511,7 @@ body.ui-hidden .top-order-widget {
 .btn-floating-serve {
   position: fixed;
   z-index: 100;
-  background: transparent;
+  background: var(--modal-bg);
   color: var(--text-color);
   border: 1.5px solid var(--accent-color);
   padding: 8px 16px;
@@ -520,7 +520,7 @@ body.ui-hidden .top-order-widget {
   font-size: 0.85rem;
   cursor: pointer;
   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.2);
-  transition: transform 0.15s, opacity 0.2s, background 0.2s;
+  transition: transform 0.15s, opacity 0.2s, background 0.2s, color 0.2s, border-color 0.2s;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -532,12 +532,23 @@ body.ui-hidden .top-order-widget {
 .btn-floating-serve:active {
   transform: scale(0.95);
 }
+.btn-floating-serve.active {
+  background: var(--accent-color);
+  color: #fff;
+  border-color: var(--accent-color);
+}
 
 @media (min-width: 901px) {
   .btn-floating-serve {
     right: 250px;
     bottom: 110px;
   }
+}
+
+.grill-slot.put-away-target {
+  border: 2px dashed var(--accent-color) !important;
+  background: rgba(255, 179, 0, 0.12);
+  border-radius: 16px;
 }
 
 .toast-container {
@@ -2003,6 +2014,12 @@ input[type="range"]::-webkit-slider-thumb {
     padding: 6px 12px;
     font-size: 0.8rem;
     background: var(--modal-bg);
+  }
+
+  .btn-floating-serve.serve-btn-above-ingredients.active {
+    background: var(--accent-color) !important;
+    color: #fff !important;
+    border-color: var(--accent-color) !important;
   }
 
   .btn-floating-serve.serve-btn-above-ingredients.hidden-serve-btn {
