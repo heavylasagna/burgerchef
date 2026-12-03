@@ -24,6 +24,7 @@ export const state = {
   isEating: false,
   isSqueezed: false,
   isAddingInProgress: false,
+  isPutAwayMode: false,
   currentScreen: localStorage.getItem('burger_current_screen') || 'assembly',
   isBinSelectMode: false,
   selectedGrillIndicesForBin: [],
@@ -234,8 +235,6 @@ export function getAssemblyAvailableStock(itemId) {
   return cookedCount + rawCount;
 }
 
-// Списывает 1 единицу продукта со склада с учётом приоритета оранжевого сияния (isGlowing)
-// и чистоты (если среди сияющих или обычных есть чистые — берём чистые сначала)
 export function consumeStockUnitWithPriority(stockId) {
   if (state.currentGameMode === 'sandbox') {
     const glowAvail = state.glowingStock[stockId] ?? 0;
@@ -243,6 +242,12 @@ export function consumeStockUnitWithPriority(stockId) {
       state.glowingStock[stockId] = glowAvail - 1;
       saveGlowingStock();
       return { isDirty: false, isGlowing: true, consumedStockId: stockId };
+    }
+    const dirtyAvail = state.dirtyStock[stockId] ?? 0;
+    if (dirtyAvail > 0) {
+      state.dirtyStock[stockId] = dirtyAvail - 1;
+      saveDirtyStock();
+      return { isDirty: true, isGlowing: false, consumedStockId: stockId };
     }
     return { isDirty: false, isGlowing: false, consumedStockId: stockId };
   }
@@ -261,7 +266,6 @@ export function consumeStockUnitWithPriority(stockId) {
     state.glowingStock[stockId] = glowCount - 1;
     saveGlowingStock();
 
-    // Сияющий продукт выбирается в первую очередь, даже если он грязный
     const nonGlowCount = total - glowCount;
     if (dirtyCount > nonGlowCount) {
       state.dirtyStock[stockId] = Math.max(0, dirtyCount - 1);
@@ -288,10 +292,16 @@ export function consumeBoardProducePreferClean(itemConfig) {
       saveGlowingStock();
       return { isDirty: false, isGlowing: true, consumedStockId: itemConfig.cleanUncutId };
     }
+    const cleanDirty = state.dirtyStock[itemConfig.cleanUncutId] ?? 0;
+    if (cleanDirty > 0) {
+      state.dirtyStock[itemConfig.cleanUncutId] = cleanDirty - 1;
+      saveDirtyStock();
+      return { isDirty: true, isGlowing: false, consumedStockId: itemConfig.cleanUncutId };
+    }
     return { isDirty: false, isGlowing: false, consumedStockId: itemConfig.cleanUncutId };
   }
 
-  // Приоритет №1: сияющий продукт (чистый или грязный)
+  // Приоритет №1: сияющий продукт
   const cleanGlow = state.glowingStock[itemConfig.cleanUncutId] ?? 0;
   if (cleanGlow > 0 && (state.ingredientStock[itemConfig.cleanUncutId] ?? 0) > 0) {
     return consumeStockUnitWithPriority(itemConfig.cleanUncutId);
@@ -304,15 +314,14 @@ export function consumeBoardProducePreferClean(itemConfig) {
     }
   }
 
-  // Приоритет №2: обычный чистый продукт
+  // Приоритет №2: обычный чистый продукт (проверяем, не отмечен ли cleanUncutId как грязный после неудачной мойки)
   const cleanCount = state.ingredientStock[itemConfig.cleanUncutId] ?? 0;
   if (cleanCount > 0) {
-    state.ingredientStock[itemConfig.cleanUncutId] = cleanCount - 1;
-    saveStock();
-    return { isDirty: false, isGlowing: false, consumedStockId: itemConfig.cleanUncutId };
+    const res = consumeStockUnitWithPriority(itemConfig.cleanUncutId);
+    if (res) return res;
   }
 
-  // Приоритет №3: обычный грязный продукт
+  // Приоритет №3: грязный немытый продукт
   if (itemConfig.dirtyUncutId) {
     const dirtyCount = state.ingredientStock[itemConfig.dirtyUncutId] ?? 0;
     if (dirtyCount > 0) {
@@ -336,6 +345,12 @@ export function consumeAssemblyIngredient(itemId) {
       saveGlowingStock();
       return { isDirty: false, isGlowing: true, isRaw: false, rawId: null, stockKey: itemId, displayImage: null };
     }
+    const cookedDirty = state.dirtyStock[itemId] ?? 0;
+    if (cookedDirty > 0) {
+      state.dirtyStock[itemId] = cookedDirty - 1;
+      saveDirtyStock();
+      return { isDirty: true, isGlowing: false, isRaw: false, rawId: null, stockKey: itemId, displayImage: null };
+    }
     const rawId = ASSEMBLY_RAW_FALLBACK[itemId];
     const rawGlow = rawId ? (state.glowingStock[rawId] ?? 0) : 0;
     if (rawId && rawGlow > 0) {
@@ -352,7 +367,6 @@ export function consumeAssemblyIngredient(itemId) {
   const rawTotal = rawId ? (state.ingredientStock[rawId] ?? 0) : 0;
   const rawGlow = rawId ? (state.glowingStock[rawId] ?? 0) : 0;
 
-  // Если среди сырых остатков есть сияющий, а среди готовых нет — берём сияющий в первую очередь
   if (cookedGlow <= 0 && rawGlow > 0 && rawTotal > 0) {
     const rawRes = consumeStockUnitWithPriority(rawId);
     if (rawRes) {
@@ -400,6 +414,10 @@ export function returnBurgerLayerToStock(removed) {
     if (removed.isGlowing) {
       state.glowingStock[stockKey] = (state.glowingStock[stockKey] ?? 0) + 1;
       saveGlowingStock();
+    }
+    if (removed.isDirty) {
+      state.dirtyStock[stockKey] = (state.dirtyStock[stockKey] ?? 0) + 1;
+      saveDirtyStock();
     }
     return;
   }
