@@ -17,6 +17,7 @@ import {
   getPoisonPenaltyMultiplier,
   getPartialMatchRewardFactor,
   normalizeIngredientIdForOrder,
+  selectBestAssemblyIndexForIngredient,
   getCharmLevel,
   getCharmPenaltyDiscount,
   getTurboBaseDurationSeconds,
@@ -25,6 +26,7 @@ import {
 } from './state.js';
 import { SOUNDS, playSound, positionMusicToast } from './audio.js';
 import { updateBurgerDisplay, updateActionButtonsVisibility } from './assembly.js';
+import { isMinigamePausingTimers, getGlowingItemBonusPerUnit } from './minigames.js';
 
 let indecisiveDiceInterval = null;
 let skipOrderClickCount = 0;
@@ -254,6 +256,7 @@ export function startIndecisiveDiceLoop() {
   if (!traits.includes('indecisive') || state.currentActiveOrder.hasChangedOrder) return;
 
   indecisiveDiceInterval = setInterval(() => {
+    if (isMinigamePausingTimers()) return;
     if (!state.currentActiveOrder || !(state.currentActiveOrder.traits || []).includes('indecisive') || state.currentActiveOrder.hasChangedOrder) {
       stopIndecisiveDiceLoop();
       return;
@@ -361,6 +364,19 @@ function getBurgerCost(burgerLayers) {
   }, 0);
 }
 
+function computeGlowingBonusTotal(burgerLayers) {
+  if (state.currentGameMode === 'sandbox') return 0;
+  let totalBonus = 0;
+  burgerLayers.forEach(layer => {
+    if (!layer.hasOrangeGlow) return;
+    const priceKey = layer.stockKey || (layer.isRaw && layer.rawId ? layer.rawId : layer.id);
+    const fallbackKey = normalizeIngredientIdForOrder(priceKey);
+    const unitPrice = ITEM_PRICES[priceKey] ?? ITEM_PRICES[fallbackKey] ?? 5;
+    totalBonus += getGlowingItemBonusPerUnit(unitPrice);
+  });
+  return Math.round(totalBonus * 100) / 100;
+}
+
 function areIngredientsSetEqual(arrA, arrB) {
   if (arrA.length !== arrB.length) return false;
   const a = [...arrA].sort();
@@ -396,6 +412,16 @@ export function checkOrderSubmission() {
   if (!state.currentActiveOrder) return;
   stopIndecisiveDiceLoop();
 
+  // Prioritize glowing ingredients first when matching required order ids
+  const prioritizedLayers = [...state.currentBurger].sort((a, b) => {
+    const idxA = selectBestAssemblyIndexForIngredient(normalizeIngredientIdForOrder(a.id));
+    const idxB = selectBestAssemblyIndexForIngredient(normalizeIngredientIdForOrder(b.id));
+    const glowA = a.hasOrangeGlow ? 1 : 0;
+    const glowB = b.hasOrangeGlow ? 1 : 0;
+    if (glowA !== glowB) return glowB - glowA;
+    return idxA - idxB;
+  });
+
   const normalizedIds = state.currentBurger.map(i => normalizeIngredientIdForOrder(i.id));
   const traits = Array.isArray(state.currentActiveOrder.traits) ? state.currentActiveOrder.traits : [];
   const isCritic = traits.includes('critic');
@@ -427,6 +453,7 @@ export function checkOrderSubmission() {
   const capriciousComplains = isCapricious && isCorrect && !isPoisoned && (hasAnyDirty || hasAnyRawMismatch || isMixedOrderMatch || discrepancies > 0) && Math.random() < 0.60;
 
   const cost = getBurgerCost(state.currentBurger);
+  const glowBonus = computeGlowingBonusTotal(prioritizedLayers);
   const penaltyFactor = Math.max(0.25, 1 - getCharmPenaltyDiscount());
 
   const advanceToNextOrder = () => {
@@ -485,12 +512,14 @@ export function checkOrderSubmission() {
           reward += Math.round(2.5 * getOrderMultiplier() * 100) / 100;
         }
       }
+      reward += glowBonus;
       const totalPayout = Math.round(reward * 100) / 100;
       state.playerMoney += totalPayout;
       updateMoneyDisplay(totalPayout, true);
       callHook('trackQuestProgress', 'earn_money', totalPayout);
     }
 
+    const glowNote = glowBonus > 0 ? ` (+$${glowBonus.toFixed(2)} ✨)` : '';
     if (isCritic && state.currentGameMode !== 'sandbox') {
       const affectedCount = getCriticAffectedOrdersCount();
       if (affectedCount > 0) {
@@ -499,12 +528,12 @@ export function checkOrderSubmission() {
         state.criticCooldownOrdersLeft = 0;
         saveCriticCooldownState();
       }
-      showToast('Critic Impressed! 🧐✨', `Perfection! Bonus awarded & +50% boost on next ${affectedCount} orders.`, 'success');
-    } else if (isVip) showToast('VIP Served! 👑', `${state.currentActiveOrder.name} complete with tip!`, 'success');
-    else if (modestForgivesFlaw) showToast('Modest Customer 😇', `${state.currentActiveOrder.name} accepted!`, 'success');
-    else if (isMixedOrderMatch) showToast('Charm Saved You! ✨', 'Mixed layer order accepted with Charm!', 'success');
-    else if (partialMatch) showToast('Order Complete!', 'Reduced reward due to mismatched recipe.', 'warning');
-    else showToast('Order Complete!', `${state.currentActiveOrder.name} served successfully!`, 'success');
+      showToast('Critic Impressed! 🧐✨', `Perfection! Bonus awarded & +50% boost on next ${affectedCount} orders${glowNote}.`, 'success');
+    } else if (isVip) showToast('VIP Served! 👑', `${state.currentActiveOrder.name} complete with tip${glowNote}!`, 'success');
+    else if (modestForgivesFlaw) showToast('Modest Customer 😇', `${state.currentActiveOrder.name} accepted${glowNote}!`, 'success');
+    else if (isMixedOrderMatch) showToast('Charm Saved You! ✨', `Mixed layer order accepted with Charm${glowNote}!`, 'success');
+    else if (partialMatch) showToast('Order Complete!', `Reduced reward due to mismatched recipe${glowNote}.`, 'warning');
+    else showToast('Order Complete!', `${state.currentActiveOrder.name} served successfully${glowNote}!`, 'success');
 
     if (state.currentGameMode === 'turbo') triggerRandomOrder();
     else { state.currentActiveOrder = null; localStorage.removeItem(getModeKey('current_active_order')); }
@@ -606,6 +635,7 @@ export function handleSkipOrderClick() {
 }
 
 export function tickOrdersTimer() {
+  if (isMinigamePausingTimers()) return;
   const currentSpeed = getCurrentSpeed();
   if (currentSpeed === 'no-orders') return;
 
