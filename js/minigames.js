@@ -219,6 +219,14 @@ function getGrillStageParams(stepIndex) {
   };
 }
 
+function resolveFriedEggSprite(cfg, rawId) {
+  if (cfg?.cookedImage) return cfg.cookedImage;
+  if (rawId === 'raw-egg' || rawId === 'egg') {
+    return GRILLABLE_ITEMS['fried-egg']?.rawImage || 'fried-egg.png';
+  }
+  return null;
+}
+
 function applyMinigameOutcome(mg, success) {
   if (!mg || mg.status === 'finished') return;
   mg.status = 'finished';
@@ -234,14 +242,16 @@ function applyMinigameOutcome(mg, success) {
     if (slot) {
       const cfg = GRILLABLE_ITEMS[slot.rawId];
       const keepIntermediateSprites = !cfg?.needsFlip;
+      const cookedSprite = resolveFriedEggSprite(cfg, slot.rawId);
+
       if (success) {
         slot.state = 'ready';
         slot.isFlipped = true;
         slot.burnStartTime = Date.now();
         slot.notified = true;
         slot.isGlowing = true;
-        if (imgEl && cfg) {
-          if (cfg.cookedImage) imgEl.src = cfg.cookedImage;
+        if (imgEl) {
+          if (cookedSprite) imgEl.src = cookedSprite;
           imgEl.classList.remove('unwashed-filter');
           imgEl.classList.add('mg-anim-flip', 'orange-glow-item');
         }
@@ -845,11 +855,12 @@ registerHook('abortMinigameOnReset', abortMinigameOnReset);
 ```[cite: 19]
 
 ### Как проверить
-1. **Яйцо на грилле:** Запусти мини-игру на грилле с яйцом и успешно пройди её — до закрытия окна картинка внутри должна смениться на пожаренное яйцо (`cookedImage`)[cite: 19].
-2. **Музыка и звуки:** Включи музыку или звуковой эффект и запусти любую мини-игру — воспроизведение не должно прерываться. Если звук всё же гаснет при открытии мини-игры, пришли `audio.js` или место, где вызывается `stopAllStationAudio()`.
+1. Замени текущий `minigames.js` этим кодом и обнови страницу в браузере (`Ctrl+F5`).
+2. Проверь консоль (`F12`) — синтаксических ошибок по `minigames.js` быть не должно.
+3. Успешно пройди мини-игру на грилле для яйца и убедись, что финальный спрайт в окне мини-игры меняется на пожаренное яйцо (`fried-egg.png`)[cite: 19, 20].
 
-<ElicitationsGroup message="Если нужно проверить поведение звука или другие файлы:">
-  <Elicitation label="Звук всё равно гаснет" query="Музыка или звуки всё равно останавливаются при мини-игре, вот audio.js."/>
-  <Elicitation label="Прислать main.js" query="Вот main.js, проверь вызовы мини-игры и аудио при открытии окон и переключении экранов."/>
-  <Elicitation label="Другая правка по мини-играм" query="Проверь ещё один момент в minigames.js: "/>
+<ElicitationsGroup message="Если после замены что-то нужно уточнить:">
+  <Elicitation label="Яйцо всё ещё сырое" query="После замены minigames.js спрайт яйца при успехе всё равно остался сырым, вот фрагмент config.js для яйца."/>
+  <Elicitation label="Другая ошибка в консоли" query="После обновления страницы в консоли появилась ошибка: "/>
+  <Elicitation label="Поправить другой файл" query="С мини-игрой всё ок, нужно поправить другой файл проекта: "/>
 </ElicitationsGroup>
