@@ -52,6 +52,9 @@
   <!-- Плавающая кнопка возврата в инвентарь на станциях -->
   <button class="btn-floating-serve" id="putAwayFloatingBtn" style="display: none;">Put away</button>
 
+  <!-- Оверлей мини-игр (не закрывается кликом вне окна и Esc) -->
+  <div class="minigame-overlay" id="minigameOverlay"></div>
+
   <!-- Модальные окна -->
   <div class="modal-overlay" id="recipesModal">
     <div class="modal-content wide">
@@ -164,6 +167,14 @@
           <div class="settings-row">
             <button id="themeDarkBtn" class="active" onclick="setTheme('dark')">Dark</button>
             <button id="themeLightBtn" onclick="setTheme('light')">Light</button>
+          </div>
+        </div>
+
+        <div class="settings-group">
+          <label>Mini-games</label>
+          <div class="settings-row">
+            <button id="minigamesOnBtn" class="active">Enabled</button>
+            <button id="minigamesOffBtn">Disabled</button>
           </div>
         </div>
 
