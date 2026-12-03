@@ -952,8 +952,9 @@ export function initModalsAndSettings() {
     const modes = ['sandbox', 'casual', 'turbo'];
     const modeKeys = ['saved_burger_stack', 'burger_money', 'burger_ingredient_stock', 'burger_dirty_stock', 'burger_grill_slots', 'burger_board_slots', 'burger_sink_slots', 'current_active_order', 'time_until_next_order', 'burger_daily_quests', 'burger_upgrades', 'burger_critic_modifier', 'burger_critic_cooldown'];
     modes.forEach(m => modeKeys.forEach(k => localStorage.removeItem(`${k}_${m}`)));
-    ['burger_game_mode', 'burger_mode_speeds', 'burger_current_screen', 'has_seen_welcome', 'burgerMakerTutorialCompleted', 'pinned_burger', 'burger_sfx_volume', 'burger_music_volume', 'burger_music_track_index', 'burger_music_playing', 'burger_music_position'].forEach(k => localStorage.removeItem(k));
+    ['burger_game_mode', 'burger_mode_speeds', 'burger_current_screen', 'has_seen_welcome', 'burgerMakerTutorialCompleted', 'pinned_burger', 'burger_sfx_volume', 'burger_music_volume', 'burger_music_track_index', 'burger_music_playing', 'burger_music_position', 'unlocked_achievements', 'seen_achievements_badge'].forEach(k => localStorage.removeItem(k));
 
+    state.unlockedAchievements = {};
     state.pinnedBurger = null;
     state.currentActiveOrder = null;
     state.isEating = false;
@@ -974,7 +975,7 @@ export function initModalsAndSettings() {
       if (el) el.value = '';
     });
 
-    renderInventoryModal(); renderShopModal(); renderRecipesModal(0);
+    renderInventoryModal(); renderShopModal(); renderRecipesModal(0); updateAchievementsBadge();
     if (sfxRange) sfxRange.value = 50; if (sfxVal) sfxVal.innerText = '50%';
     if (musicRange) musicRange.value = 5; if (musicVal) musicVal.innerText = '5%';
 
@@ -991,6 +992,7 @@ export function initModalsAndSettings() {
   document.getElementById('resetAchievementsBtn')?.addEventListener('click', () => {
     if (confirm('⚠️ Reset achievements?')) {
       localStorage.removeItem('unlocked_achievements');
+      localStorage.removeItem('seen_achievements_badge');
       state.unlockedAchievements = {};
       updateAchievementsBadge();
       showToast('Achievements reset', '', 'success');
