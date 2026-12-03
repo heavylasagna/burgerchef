@@ -376,7 +376,6 @@ function buildGrillMinigameUI(overlay, mg) {
 
   const triggerAttempt = (e) => {
     if (e) {
-      e.preventDefault();
       e.stopPropagation();
     }
     if (!activeMinigame || activeMinigame.status !== 'playing') return;
@@ -485,7 +484,6 @@ function buildBoardMinigameUI(overlay, mg) {
 
   const handleChopTap = (e) => {
     if (e) {
-      e.preventDefault();
       e.stopPropagation();
     }
     if (!activeMinigame || activeMinigame.status !== 'playing') return;
