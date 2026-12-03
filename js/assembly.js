@@ -116,6 +116,7 @@ export function positionServeButtonOnMobile() {
     const isStation = ['grill', 'board', 'sink'].includes(state.currentScreen);
     const shouldShowStationBtn = isStation && !document.body.classList.contains('ui-hidden');
     if (!shouldShowStationBtn) {
+      putAwayFloatingBtn.style.display = 'none';
       putAwayFloatingBtn.classList.add('hidden-serve-btn');
     } else {
       putAwayFloatingBtn.classList.remove('hidden-serve-btn');
@@ -176,7 +177,6 @@ export function updateActionButtonsVisibility() {
       putAwayFloatingBtn.style.display = '';
       positionServeButtonOnMobile();
     } else {
-      putAwayFloatingBtn.classList.remove('hidden-serve-btn');
       putAwayFloatingBtn.style.display = 'flex';
     }
     updatePutAwayButtonState();
@@ -578,7 +578,7 @@ export function updateBurgerDisplay(isNewAdded = false) {
       const listItem = document.createElement('div');
       listItem.className = 'layer-item';
       listItem.innerHTML = `
-        <div class="layer-info">${layerImg ? `<img src="${layerImg}" class="layer-preview ${item.isDirty ? 'unwashed-filter' : ''}">` : ''}</div>
+        <div class="layer-info">${layerImg ? `<img src="${layerImg}" class="layer-preview ${item.isDirty ? 'unwashed-filter' : ''} ${item.hasOrangeGlow ? 'orange-glow' : ''}">` : ''}</div>
         <div class="layer-controls">
           <button class="btn-control" onclick="window.moveLayer(${index}, 1)" ${index === state.currentBurger.length - 1 || state.isEating ? 'disabled' : ''}>▲</button>
           <button class="btn-control" onclick="window.moveLayer(${index}, -1)" ${index === 0 || state.isEating ? 'disabled' : ''}>▼</button>
@@ -597,7 +597,7 @@ export function updateBurgerDisplay(isNewAdded = false) {
       const prevItem = index > 0 ? state.currentBurger[index - 1] : null;
       const img = document.createElement('img');
       img.src = layerImg;
-      img.className = `burger-layer-img ${item.isDirty ? 'unwashed-filter' : ''} ${item.id === 'raw-cheese' ? 'raw-cheese-layer' : ''}`;
+      img.className = `burger-layer-img ${item.isDirty ? 'unwashed-filter' : ''} ${item.hasOrangeGlow ? 'orange-glow' : ''} ${item.id === 'raw-cheese' ? 'raw-cheese-layer' : ''}`;
       if (isNewAdded && index === state.currentBurger.length - 1) {
         img.classList.add('new-layer');
         setTimeout(() => img.classList.remove('new-layer'), 350);
@@ -653,6 +653,7 @@ function addIngredient(item) {
   state.currentBurger.push({
     ...item, id: effectiveId, image: resolvedImg || item.image,
     isDirty: consumed.isDirty, isRaw: effectiveIsRaw, rawId: effectiveRawId,
+    hasOrangeGlow: Boolean(consumed.hasOrangeGlow),
     stockKey: consumed.stockKey || effectiveId
   });
   callHook('checkSpecialCombos');
@@ -669,7 +670,7 @@ function addSauce(sauce) {
   }
   state.isAddingInProgress = true;
   playSound(SOUNDS.sauce);
-  state.currentBurger.push({ ...sauce, isDirty: false, isRaw: false, rawId: null, stockKey: sauce.id });
+  state.currentBurger.push({ ...sauce, isDirty: false, isRaw: false, hasOrangeGlow: false, rawId: null, stockKey: sauce.id });
   callHook('checkSpecialCombos');
   updateBurgerDisplay(true);
   setTimeout(() => { state.isAddingInProgress = false; }, 150);
