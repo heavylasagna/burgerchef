@@ -292,7 +292,7 @@ export function renderSink() {
       slotEl.innerHTML = `<div class="grill-item-wrapper"><div class="sink-water-container"><img src="${config.rawImage}" class="grill-item unwashed-filter ${glowClass}"><div class="sink-bubble-splash-container">${bubblesHtml}</div></div></div><div class="grill-progress-container"><div class="grill-progress-bar" style="width: ${progress}%"></div></div>`;
     } else if (slotData.state === 'ready') {
       const dirtyFilter = slotData.isDirtyResult ? 'unwashed-filter' : '';
-      slotEl.innerHTML = `<div class="grill-item-wrapper"><img src="${config.washedImage}" class="grill-item ${dirtyFilter} ${glowClass}"><div class="flip-badge" style="background:#689f38; color:#fff; top:auto; bottom:4px; right:4px; left:auto;">Collect!</div></div><div class="grill-progress-container" style="visibility:hidden;"></div>`;
+      slotEl.innerHTML = `<div class="flip-badge" style="background:#689f38; color:#fff;">Collect!</div><div class="grill-item-wrapper"><img src="${config.washedImage}" class="grill-item ${dirtyFilter} ${glowClass}"></div><div class="grill-progress-container" style="visibility:hidden;"></div>`;
     }
   });
 
@@ -500,9 +500,9 @@ export function renderBoard() {
     if (slotData.state === 'ready') {
       const yieldQty = slotData.yieldCount || 3;
       if (yieldQty === 1) {
-        slotEl.innerHTML = `<div class="grill-item-wrapper"><img src="${config.slicedImage}" class="grill-item ${dirtyClass} ${glowClass}"><div class="flip-badge" style="background:#689f38; color:#fff; top:auto; bottom:4px; right:4px; left:auto;">x1 Collect</div></div><div class="grill-progress-container" style="visibility:hidden;"></div>`;
+        slotEl.innerHTML = `<div class="flip-badge" style="background:#689f38; color:#fff;">x1 Collect</div><div class="grill-item-wrapper"><img src="${config.slicedImage}" class="grill-item ${dirtyClass} ${glowClass}"></div><div class="grill-progress-container" style="visibility:hidden;"></div>`;
       } else {
-        slotEl.innerHTML = `<div style="position:relative; width:100px; height:105px; display:flex; align-items:center; justify-content:center;"><img src="${config.slicedImage}" class="${dirtyClass} ${glowClass}" style="width:60px; height:60px; position:absolute; transform: translate(-18px, -12px) rotate(-15deg); object-fit:contain;"><img src="${config.slicedImage}" class="${dirtyClass} ${glowClass}" style="width:60px; height:60px; position:absolute; transform: translate(18px, -12px) rotate(15deg); object-fit:contain;"><img src="${config.slicedImage}" class="${dirtyClass} ${glowClass}" style="width:60px; height:60px; position:absolute; transform: translate(0px, 12px); object-fit:contain;"><div class="flip-badge" style="background:#689f38; color:#fff; top:auto; bottom:4px; right:4px; left:auto;">x${yieldQty} Collect</div></div><div class="grill-progress-container" style="visibility:hidden;"></div>`;
+        slotEl.innerHTML = `<div class="flip-badge" style="background:#689f38; color:#fff;">x${yieldQty} Collect</div><div style="position:relative; width:100px; height:105px; display:flex; align-items:center; justify-content:center;"><img src="${config.slicedImage}" class="${dirtyClass} ${glowClass}" style="width:60px; height:60px; position:absolute; transform: translate(-18px, -12px) rotate(-15deg); object-fit:contain;"><img src="${config.slicedImage}" class="${dirtyClass} ${glowClass}" style="width:60px; height:60px; position:absolute; transform: translate(18px, -12px) rotate(15deg); object-fit:contain;"><img src="${config.slicedImage}" class="${dirtyClass} ${glowClass}" style="width:60px; height:60px; position:absolute; transform: translate(0px, 12px); object-fit:contain;"></div><div class="grill-progress-container" style="visibility:hidden;"></div>`;
       }
       return;
     }
