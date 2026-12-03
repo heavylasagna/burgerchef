@@ -24,7 +24,7 @@ import {
   showToast
 } from './state.js';
 import { SOUNDS, playSound, positionMusicToast } from './audio.js';
-import { updateBurgerDisplay, updateActionButtonsVisibility } from './assembly.js';
+import { updateBurgerDisplay, updateActionButtonsVisibility, setPutAwayMode } from './assembly.js';
 
 let indecisiveDiceInterval = null;
 let skipOrderClickCount = 0;
@@ -285,6 +285,7 @@ export function startIndecisiveDiceLoop() {
 window.openCustomerTraitsModal = function (e) {
   if (e) e.stopPropagation();
   if (!state.currentActiveOrder?.traits?.length) return;
+  if (state.isPutAwayMode) setPutAwayMode(false, true);
   playSound(SOUNDS.buttons);
   const modal = document.getElementById('customerTraitsModal');
   const title = document.getElementById('customerTraitsModalTitle');
@@ -362,7 +363,6 @@ function getBurgerCost(burgerLayers) {
   }, 0);
 }
 
-// Денежный бонус за каждый сияющий (оранжевое сияние) ингредиент в заказе
 function calculateGlowingBonus(burgerLayers) {
   if (state.currentGameMode === 'sandbox') return 0;
   const mult = state.currentGameMode === 'turbo' ? 1.1 : getOrderMultiplier();
