@@ -2399,3 +2399,399 @@ body.ui-hidden .critic-modifier-badge {
     padding: 4px 8px;
   }
 }
+/* ===== ОРАНЖЕВОЕ СИЯНИЕ И ИСПОРЧЕННЫЙ ПРОДУКТ ===== */
+.orange-glow-item {
+  filter: drop-shadow(0 0 6px rgba(255, 145, 0, 0.95)) drop-shadow(0 0 12px rgba(255, 109, 0, 0.75)) !important;
+}
+
+.unwashed-filter.orange-glow-item {
+  filter: brightness(0.62) sepia(0.55) hue-rotate(-15deg) saturate(1.4)
+          drop-shadow(0 0 7px rgba(255, 145, 0, 0.98)) drop-shadow(0 0 13px rgba(255, 109, 0, 0.8)) !important;
+}
+
+.spoiled-filter {
+  filter: brightness(0.32) grayscale(0.75) sepia(0.4) !important;
+}
+
+/* ===== ОВЕРЛЕЙ И ОКНА МИНИ-ИГР ===== */
+.minigame-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 25000;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: rgba(10, 12, 18, 0.78);
+  backdrop-filter: blur(6px);
+  padding: 16px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.minigame-overlay.open {
+  display: flex;
+}
+
+.mg-window {
+  width: 100%;
+  max-width: 400px;
+  border-radius: 18px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+  border: 2px solid rgba(255, 255, 255, 0.14);
+  color: #fff;
+  position: relative;
+  overflow: hidden;
+}
+
+/* Стилизация станций */
+.mg-theme-grill {
+  background: linear-gradient(160deg, #272220 0%, #191514 100%);
+  border-color: rgba(255, 112, 67, 0.45);
+}
+
+.mg-theme-board {
+  background: linear-gradient(160deg, #4e342e 0%, #2d1e1b 100%);
+  border-color: rgba(215, 204, 200, 0.35);
+}
+
+.mg-theme-sink {
+  background: linear-gradient(160deg, #0d3b54 0%, #082333 100%);
+  border-color: rgba(79, 195, 247, 0.45);
+}
+
+.mg-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.mg-title {
+  font-size: 1.05rem;
+  font-weight: 800;
+  letter-spacing: 0.3px;
+}
+
+.mg-hint {
+  font-size: 0.72rem;
+  opacity: 0.8;
+  text-align: right;
+}
+
+.mg-timer {
+  font-family: monospace;
+  font-size: 1rem;
+  font-weight: 800;
+  background: rgba(0, 0, 0, 0.38);
+  padding: 4px 10px;
+  border-radius: 8px;
+  color: #ffd54f;
+}
+
+/* Шкала гриля */
+.mg-grill-track-wrapper {
+  padding: 6px 0;
+}
+
+.mg-grill-track {
+  position: relative;
+  width: 100%;
+  height: 26px;
+  border-radius: 13px;
+  background: linear-gradient(90deg, #c62828 0%, #e53935 100%);
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  overflow: hidden;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.5);
+}
+
+.mg-grill-green-zone {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: linear-gradient(180deg, #66bb6a 0%, #2e7d32 100%);
+  box-shadow: 0 0 12px rgba(102, 187, 106, 0.8);
+}
+
+.mg-grill-cursor {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 6px;
+  background: #ffffff;
+  border-radius: 3px;
+  transform: translateX(-50%);
+  box-shadow: 0 0 8px #fff, 0 0 14px #ffd54f;
+}
+
+/* Прогресс-бар доски и раковины */
+.mg-progress-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.mg-progress-track {
+  flex: 1;
+  height: 14px;
+  background: rgba(0, 0, 0, 0.42);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.mg-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #ffb300, #ff6f00);
+  transition: width 0.08s linear;
+}
+
+.mg-progress-fill.sink-fill {
+  background: linear-gradient(90deg, #29b6f6, #00e5ff);
+}
+
+.mg-counter {
+  font-size: 0.85rem;
+  font-weight: 700;
+  min-width: 44px;
+  text-align: right;
+}
+
+/* Рабочая зона продукта */
+.mg-stage-box {
+  position: relative;
+  height: 210px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.mg-grill-surface {
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.06) 0px,
+      rgba(255, 255, 255, 0.06) 6px,
+      rgba(0, 0, 0, 0.35) 6px,
+      rgba(0, 0, 0, 0.35) 22px
+    ),
+    radial-gradient(circle at center, rgba(255, 87, 34, 0.25), rgba(15, 12, 12, 0.9));
+  border: 1px solid rgba(255, 138, 101, 0.25);
+}
+
+.mg-board-surface {
+  background:
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 255, 255, 0.03) 0px,
+      rgba(255, 255, 255, 0.03) 14px,
+      rgba(0, 0, 0, 0.12) 14px,
+      rgba(0, 0, 0, 0.12) 28px
+    ),
+    #6d4c41;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.mg-sink-surface {
+  background: radial-gradient(circle at center, #0277bd 0%, #013a5c 100%);
+  border: 1px solid rgba(129, 212, 250, 0.3);
+}
+
+.mg-product-img {
+  width: 132px;
+  height: 132px;
+  object-fit: contain;
+  pointer-events: none;
+  transition: transform 0.12s ease;
+}
+
+.mg-action-btn {
+  padding: 12px;
+  border-radius: 12px;
+  border: none;
+  font-size: 0.95rem;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  background: linear-gradient(135deg, #ff7043, #e64a19);
+  color: #fff;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(230, 74, 25, 0.45);
+}
+
+.mg-action-btn:active {
+  transform: scale(0.97);
+}
+
+.mg-footer-note {
+  text-align: center;
+  font-size: 0.78rem;
+  opacity: 0.85;
+}
+
+/* Баннер результата */
+.mg-result-banner {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  font-size: 0.84rem;
+  font-weight: 800;
+  text-align: center;
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity 0.18s ease, transform 0.18s ease;
+  pointer-events: none;
+  z-index: 15;
+}
+
+.mg-result-banner.show {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.mg-result-banner.success {
+  background: rgba(46, 125, 50, 0.94);
+  color: #fff;
+  border: 1px solid #81c784;
+}
+
+.mg-result-banner.fail {
+  background: rgba(198, 40, 40, 0.94);
+  color: #fff;
+  border: 1px solid #ef9a9a;
+}
+
+/* Анимации продукта */
+@keyframes mgFlipAnim {
+  0% { transform: scale(1) rotateY(0deg); }
+  50% { transform: scale(1.22) translateY(-18px) rotateY(180deg); }
+  100% { transform: scale(1) rotateY(360deg); }
+}
+
+@keyframes mgShakeAnim {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-10px) rotate(-5deg); }
+  40% { transform: translateX(10px) rotate(5deg); }
+  60% { transform: translateX(-8px) rotate(-3deg); }
+  80% { transform: translateX(8px) rotate(3deg); }
+}
+
+@keyframes mgPulseAnim {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.18); }
+  100% { transform: scale(1); }
+}
+
+.mg-anim-flip {
+  animation: mgFlipAnim 0.55s ease-out;
+}
+
+.mg-anim-shake {
+  animation: mgShakeAnim 0.45s ease-in-out;
+}
+
+.mg-anim-pulse {
+  animation: mgPulseAnim 0.18s ease-out;
+}
+
+/* Частицы при нарезке на доске */
+.mg-particles-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.mg-particle {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  border-radius: 50%;
+  pointer-events: none;
+  animation: mgParticleFly 0.52s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes mgParticleFly {
+  0% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(0.3);
+  }
+}
+
+/* Раковина: пятна, губка и брызги */
+.mg-sink-item-box {
+  position: relative;
+  width: 145px;
+  height: 145px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.mg-spots-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.mg-dirt-spot {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #6d4c41, #3e2723);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+
+.mg-sponge-cursor {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  font-size: 2.6rem;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 10;
+  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.45));
+}
+
+@keyframes mgSpongeWobble {
+  0%, 100% { transform: translate(-50%, -50%) rotate(-12deg) scale(1.05); }
+  50% { transform: translate(-50%, -50%) rotate(12deg) scale(1.05); }
+}
+
+.mg-sponge-cursor.scrubbing {
+  animation: mgSpongeWobble 0.22s infinite ease-in-out;
+}
+
+.mg-water-splash {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #81d4fa;
+  pointer-events: none;
+  animation: mgSplashFly 0.42s ease-out forwards;
+}
+
+@keyframes mgSplashFly {
+  0% {
+    opacity: 0.95;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(0.2);
+  }
+}
