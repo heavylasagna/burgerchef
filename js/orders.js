@@ -254,6 +254,7 @@ export function startIndecisiveDiceLoop() {
   if (!traits.includes('indecisive') || state.currentActiveOrder.hasChangedOrder) return;
 
   indecisiveDiceInterval = setInterval(() => {
+    if (callHook('isMinigameActive')) return;
     if (!state.currentActiveOrder || !(state.currentActiveOrder.traits || []).includes('indecisive') || state.currentActiveOrder.hasChangedOrder) {
       stopIndecisiveDiceLoop();
       return;
@@ -361,6 +362,21 @@ function getBurgerCost(burgerLayers) {
   }, 0);
 }
 
+// Денежный бонус за каждый сияющий (оранжевое сияние) ингредиент в заказе
+function calculateGlowingBonus(burgerLayers) {
+  if (state.currentGameMode === 'sandbox') return 0;
+  const mult = state.currentGameMode === 'turbo' ? 1.1 : getOrderMultiplier();
+  let bonus = 0;
+  burgerLayers.forEach(layer => {
+    if (!layer.isGlowing) return;
+    const priceKey = layer.stockKey || (layer.isRaw && layer.rawId ? layer.rawId : layer.id);
+    const fallbackKey = normalizeIngredientIdForOrder(priceKey);
+    const itemPrice = ITEM_PRICES[priceKey] ?? ITEM_PRICES[fallbackKey] ?? 3;
+    bonus += Math.max(1.5, itemPrice * 0.65) * mult;
+  });
+  return Math.round(bonus * 100) / 100;
+}
+
 function areIngredientsSetEqual(arrA, arrB) {
   if (arrA.length !== arrB.length) return false;
   const a = [...arrA].sort();
@@ -427,6 +443,7 @@ export function checkOrderSubmission() {
   const capriciousComplains = isCapricious && isCorrect && !isPoisoned && (hasAnyDirty || hasAnyRawMismatch || isMixedOrderMatch || discrepancies > 0) && Math.random() < 0.60;
 
   const cost = getBurgerCost(state.currentBurger);
+  const glowBonus = calculateGlowingBonus(state.currentBurger);
   const penaltyFactor = Math.max(0.25, 1 - getCharmPenaltyDiscount());
 
   const advanceToNextOrder = () => {
@@ -485,11 +502,14 @@ export function checkOrderSubmission() {
           reward += Math.round(2.5 * getOrderMultiplier() * 100) / 100;
         }
       }
+      reward += glowBonus;
       const totalPayout = Math.round(reward * 100) / 100;
       state.playerMoney += totalPayout;
       updateMoneyDisplay(totalPayout, true);
       callHook('trackQuestProgress', 'earn_money', totalPayout);
     }
+
+    const glowSuffix = glowBonus > 0 ? ` (+$${glowBonus.toFixed(2)} glow bonus!)` : '';
 
     if (isCritic && state.currentGameMode !== 'sandbox') {
       const affectedCount = getCriticAffectedOrdersCount();
@@ -499,12 +519,12 @@ export function checkOrderSubmission() {
         state.criticCooldownOrdersLeft = 0;
         saveCriticCooldownState();
       }
-      showToast('Critic Impressed! 🧐✨', `Perfection! Bonus awarded & +50% boost on next ${affectedCount} orders.`, 'success');
-    } else if (isVip) showToast('VIP Served! 👑', `${state.currentActiveOrder.name} complete with tip!`, 'success');
-    else if (modestForgivesFlaw) showToast('Modest Customer 😇', `${state.currentActiveOrder.name} accepted!`, 'success');
-    else if (isMixedOrderMatch) showToast('Charm Saved You! ✨', 'Mixed layer order accepted with Charm!', 'success');
-    else if (partialMatch) showToast('Order Complete!', 'Reduced reward due to mismatched recipe.', 'warning');
-    else showToast('Order Complete!', `${state.currentActiveOrder.name} served successfully!`, 'success');
+      showToast('Critic Impressed! 🧐✨', `Perfection! Bonus awarded & +50% boost on next ${affectedCount} orders.${glowSuffix}`, 'success');
+    } else if (isVip) showToast('VIP Served! 👑', `${state.currentActiveOrder.name} complete with tip!${glowSuffix}`, 'success');
+    else if (modestForgivesFlaw) showToast('Modest Customer 😇', `${state.currentActiveOrder.name} accepted!${glowSuffix}`, 'success');
+    else if (isMixedOrderMatch) showToast('Charm Saved You! ✨', `Mixed layer order accepted with Charm!${glowSuffix}`, 'success');
+    else if (partialMatch) showToast('Order Complete!', `Reduced reward due to mismatched recipe.${glowSuffix}`, 'warning');
+    else showToast('Order Complete!', `${state.currentActiveOrder.name} served successfully!${glowSuffix}`, 'success');
 
     if (state.currentGameMode === 'turbo') triggerRandomOrder();
     else { state.currentActiveOrder = null; localStorage.removeItem(getModeKey('current_active_order')); }
@@ -606,6 +626,8 @@ export function handleSkipOrderClick() {
 }
 
 export function tickOrdersTimer() {
+  if (callHook('isMinigameActive')) return;
+
   const currentSpeed = getCurrentSpeed();
   if (currentSpeed === 'no-orders') return;
 
