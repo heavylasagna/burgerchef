@@ -24,6 +24,7 @@ export const state = {
   isAddingInProgress: false,
   currentScreen: localStorage.getItem('burger_current_screen') || 'assembly',
   isBinSelectMode: false,
+  isPutAwayMode: false,
   selectedGrillIndicesForBin: [],
   selectedBoardIndicesForBin: [],
   selectedSinkIndicesForBin: [],
@@ -231,19 +232,19 @@ export function getAssemblyAvailableStock(itemId) {
 }
 
 export function consumeBoardProducePreferClean(itemConfig) {
-  if (state.currentGameMode === 'sandbox') return { isDirty: false };
+  if (state.currentGameMode === 'sandbox') return { isDirty: false, consumedStockId: itemConfig.cleanUncutId };
   const cleanCount = state.ingredientStock[itemConfig.cleanUncutId] ?? 0;
   if (cleanCount > 0) {
     state.ingredientStock[itemConfig.cleanUncutId] = cleanCount - 1;
     saveStock();
-    return { isDirty: false };
+    return { isDirty: false, consumedStockId: itemConfig.cleanUncutId };
   }
   if (itemConfig.dirtyUncutId) {
     const dirtyCount = state.ingredientStock[itemConfig.dirtyUncutId] ?? 0;
     if (dirtyCount > 0) {
       state.ingredientStock[itemConfig.dirtyUncutId] = dirtyCount - 1;
       saveStock();
-      return { isDirty: true };
+      return { isDirty: true, consumedStockId: itemConfig.dirtyUncutId };
     }
   }
   return null;
