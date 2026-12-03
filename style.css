@@ -2399,18 +2399,18 @@ body.ui-hidden .critic-modifier-badge {
     padding: 4px 8px;
   }
 }
-/* ===== ОРАНЖЕВОЕ СИЯНИЕ И ИСПОРЧЕННЫЙ ПРОДУКТ ===== */
+/* ===== ОРАНЖЕВОЕ СИЯНИЕ И ОБУГЛИВАНИЕ ===== */
 .orange-glow-item {
-  filter: drop-shadow(0 0 6px rgba(255, 145, 0, 0.95)) drop-shadow(0 0 12px rgba(255, 109, 0, 0.75)) !important;
+  filter: drop-shadow(0 0 4px rgba(255, 152, 0, 0.55)) drop-shadow(0 0 9px rgba(255, 111, 0, 0.35)) !important;
 }
 
 .unwashed-filter.orange-glow-item {
   filter: brightness(0.62) sepia(0.55) hue-rotate(-15deg) saturate(1.4)
-          drop-shadow(0 0 7px rgba(255, 145, 0, 0.98)) drop-shadow(0 0 13px rgba(255, 109, 0, 0.8)) !important;
+          drop-shadow(0 0 4px rgba(255, 152, 0, 0.6)) drop-shadow(0 0 9px rgba(255, 111, 0, 0.38)) !important;
 }
 
-.spoiled-filter {
-  filter: brightness(0.32) grayscale(0.75) sepia(0.4) !important;
+.mg-product-img.charred {
+  filter: brightness(0.18) grayscale(0.9) contrast(1.25) !important;
 }
 
 /* ===== ОВЕРЛЕЙ И ОКНА МИНИ-ИГР ===== */
@@ -2447,7 +2447,6 @@ body.ui-hidden .critic-modifier-badge {
   overflow: hidden;
 }
 
-/* Стилизация станций */
 .mg-theme-grill {
   background: linear-gradient(160deg, #272220 0%, #191514 100%);
   border-color: rgba(255, 112, 67, 0.45);
@@ -2470,31 +2469,61 @@ body.ui-hidden .critic-modifier-badge {
   gap: 8px;
 }
 
-.mg-title {
-  font-size: 1.05rem;
-  font-weight: 800;
-  letter-spacing: 0.3px;
+.mg-header-centered {
+  justify-content: center;
+  text-align: center;
 }
 
-.mg-hint {
-  font-size: 0.72rem;
-  opacity: 0.8;
-  text-align: right;
+.mg-hint-center {
+  font-size: 0.85rem;
+  font-weight: 700;
+  opacity: 0.92;
+  text-align: center;
+}
+
+.mg-grill-steps-row {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  margin-top: -4px;
+}
+
+.mg-step-dot {
+  width: 24px;
+  height: 6px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.18);
+  transition: background 0.2s ease, transform 0.2s ease;
+}
+
+.mg-step-dot.current {
+  background: #ffd54f;
+  transform: scaleY(1.2);
+}
+
+.mg-step-dot.done {
+  background: #66bb6a;
 }
 
 .mg-timer {
   font-family: monospace;
-  font-size: 1rem;
+  font-size: 1.05rem;
   font-weight: 800;
   background: rgba(0, 0, 0, 0.38);
-  padding: 4px 10px;
+  padding: 5px 14px;
   border-radius: 8px;
   color: #ffd54f;
+  transition: color 0.15s ease;
+}
+
+.mg-timer.low-time {
+  color: #ff4444;
 }
 
 /* Шкала гриля */
 .mg-grill-track-wrapper {
-  padding: 6px 0;
+  padding: 4px 0;
 }
 
 .mg-grill-track {
@@ -2581,45 +2610,132 @@ body.ui-hidden .critic-modifier-badge {
       rgba(0, 0, 0, 0.35) 6px,
       rgba(0, 0, 0, 0.35) 22px
     ),
-    radial-gradient(circle at center, rgba(255, 87, 34, 0.25), rgba(15, 12, 12, 0.9));
-  border: 1px solid rgba(255, 138, 101, 0.25);
+    radial-gradient(circle at center, rgba(255, 87, 34, 0.25), rgba(20, 14, 12, 0.9));
+  border: 1px solid rgba(255, 255, 255, 0.12);
 }
 
 .mg-board-surface {
   background:
     repeating-linear-gradient(
       0deg,
-      rgba(255, 255, 255, 0.03) 0px,
-      rgba(255, 255, 255, 0.03) 14px,
-      rgba(0, 0, 0, 0.12) 14px,
-      rgba(0, 0, 0, 0.12) 28px
+      rgba(255, 255, 255, 0.04) 0px,
+      rgba(255, 255, 255, 0.04) 8px,
+      rgba(0, 0, 0, 0.14) 8px,
+      rgba(0, 0, 0, 0.14) 16px
     ),
     #6d4c41;
-  border: 1px solid rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.15);
 }
 
 .mg-sink-surface {
-  background: radial-gradient(circle at center, #0277bd 0%, #013a5c 100%);
-  border: 1px solid rgba(129, 212, 250, 0.3);
+  background: radial-gradient(circle at center, #0277bd 0%, #013a63 100%);
+  border: 1px solid rgba(129, 212, 250, 0.25);
 }
 
 .mg-product-img {
-  width: 132px;
-  height: 132px;
+  width: 124px;
+  height: 124px;
   object-fit: contain;
   pointer-events: none;
-  transition: transform 0.12s ease;
+  transition: filter 0.2s ease, transform 0.15s ease;
+}
+
+.mg-sink-item-box {
+  position: relative;
+  width: 144px;
+  height: 144px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mg-spots-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.mg-dirt-spot {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #6d4c41, #3e2723 75%);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+
+.mg-sponge-cursor {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  font-size: 2.3rem;
+  transform: translate(-50%, -50%) rotate(-12deg);
+  pointer-events: none;
+  z-index: 5;
+  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.5));
+  transition: transform 0.08s ease;
+}
+
+.mg-sponge-cursor.scrubbing {
+  transform: translate(-50%, -50%) rotate(8deg) scale(1.12);
+}
+
+.mg-particles-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mg-particle {
+  position: absolute;
+  border-radius: 50%;
+  animation: mgParticleBurst 0.52s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes mgParticleBurst {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--dx), var(--dy)) scale(0.3);
+  }
+}
+
+.mg-water-splash {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgba(179, 229, 252, 0.9);
+  pointer-events: none;
+  animation: mgWaterSplash 0.42s ease-out forwards;
+}
+
+@keyframes mgWaterSplash {
+  0% {
+    opacity: 0.95;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(0.25);
+  }
 }
 
 .mg-action-btn {
-  padding: 12px;
-  border-radius: 12px;
+  width: 100%;
+  padding: 12px 16px;
   border: none;
-  font-size: 0.95rem;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #ff7043 0%, #e64a19 100%);
+  color: #fff;
+  font-size: 1rem;
   font-weight: 800;
   letter-spacing: 0.5px;
-  background: linear-gradient(135deg, #ff7043, #e64a19);
-  color: #fff;
   cursor: pointer;
   box-shadow: 0 4px 14px rgba(230, 74, 25, 0.45);
 }
@@ -2634,22 +2750,21 @@ body.ui-hidden .critic-modifier-badge {
   opacity: 0.85;
 }
 
-/* Баннер результата */
 .mg-result-banner {
   position: absolute;
+  bottom: 12px;
   left: 12px;
   right: 12px;
-  bottom: 12px;
-  padding: 8px 12px;
+  padding: 10px 12px;
   border-radius: 10px;
-  font-size: 0.84rem;
+  font-size: 0.85rem;
   font-weight: 800;
   text-align: center;
   opacity: 0;
-  transform: translateY(8px);
-  transition: opacity 0.18s ease, transform 0.18s ease;
+  transform: translateY(10px);
+  transition: opacity 0.2s ease, transform 0.2s ease;
   pointer-events: none;
-  z-index: 15;
+  z-index: 10;
 }
 
 .mg-result-banner.show {
@@ -2658,30 +2773,47 @@ body.ui-hidden .critic-modifier-badge {
 }
 
 .mg-result-banner.success {
-  background: rgba(46, 125, 50, 0.94);
-  color: #fff;
+  background: rgba(46, 125, 50, 0.95);
   border: 1px solid #81c784;
+  color: #fff;
 }
 
 .mg-result-banner.fail {
-  background: rgba(198, 40, 40, 0.94);
-  color: #fff;
+  background: rgba(198, 40, 40, 0.95);
   border: 1px solid #ef9a9a;
+  color: #fff;
 }
 
-/* Анимации продукта */
-@keyframes mgFlipAnim {
-  0% { transform: scale(1) rotateY(0deg); }
-  50% { transform: scale(1.22) translateY(-18px) rotateY(180deg); }
-  100% { transform: scale(1) rotateY(360deg); }
+.mg-anim-flip {
+  animation: mgFlipJump 0.45s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-@keyframes mgShakeAnim {
+@keyframes mgFlipJump {
+  0% { transform: scale(1) rotateX(0deg); }
+  50% { transform: scale(1.25) translateY(-18px) rotateX(180deg); }
+  100% { transform: scale(1) rotateX(360deg); }
+}
+
+.mg-anim-pulse {
+  animation: mgChopPulse 0.14s ease-out;
+}
+
+@keyframes mgChopPulse {
+  0% { transform: scale(1); }
+  50% { transform: scale(0.84) rotate(-4deg); }
+  100% { transform: scale(1); }
+}
+
+.mg-anim-shake {
+  animation: mgFailShake 0.4s ease-in-out;
+}
+
+@keyframes mgFailShake {
   0%, 100% { transform: translateX(0); }
-  20% { transform: translateX(-10px) rotate(-5deg); }
-  40% { transform: translateX(10px) rotate(5deg); }
-  60% { transform: translateX(-8px) rotate(-3deg); }
-  80% { transform: translateX(8px) rotate(3deg); }
+  20% { transform: translateX(-8px) rotate(-4deg); }
+  40% { transform: translateX(8px) rotate(4deg); }
+  60% { transform: translateX(-6px); }
+  80% { transform: translateX(6px); }
 }
 
 @keyframes mgPulseAnim {
