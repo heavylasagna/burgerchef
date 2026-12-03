@@ -1,0 +1,735 @@
+import {
+  GRILLABLE_ITEMS,
+  BOARD_PRODUCE_ITEMS,
+  SINK_WASHABLE_ITEMS
+} from './config.js';
+import {
+  state,
+  registerHook,
+  callHook,
+  getModeKey,
+  saveStock,
+  saveDirtyStock,
+  saveGlowingStock,
+  saveGrillState,
+  saveBoardState,
+  saveSinkState,
+  showToast
+} from './state.js';
+import { SOUNDS, playSound } from './audio.js';
+
+const MINIGAME_TRIGGER_CHANCE = 0.20;
+const GLOBAL_TIMEOUT_MS = 30000;
+const RESULT_PAUSE_MS = 1500;
+
+let activeMinigame = null;
+let rafId = null;
+let timeoutTimerId = null;
+let resultTimerId = null;
+let keydownHandler = null;
+let pointerMoveHandler = null;
+let pointerUpHandler = null;
+
+function getMinigameStorageKey() {
+  return getModeKey('burger_active_minigame');
+}
+
+function saveMinigameState() {
+  if (!activeMinigame) {
+    localStorage.removeItem(getMinigameStorageKey());
+    return;
+  }
+  const {
+    type, slotIndex, produceKey, rawId, unwashedId,
+    isDirty, isGlowing, startedAt, durationMs,
+    clicks, targetClicks, cursorPos, cursorDir,
+    greenStart, greenEnd, spots, status, isSuccess
+  } = activeMinigame;
+  localStorage.setItem(getMinigameStorageKey(), JSON.stringify({
+    type, slotIndex, produceKey, rawId, unwashedId,
+    isDirty, isGlowing, startedAt, durationMs,
+    clicks, targetClicks, cursorPos, cursorDir,
+    greenStart, greenEnd, spots, status, isSuccess
+  }));
+}
+
+export function clearSavedMinigameState() {
+  localStorage.removeItem(getMinigameStorageKey());
+}
+
+export function isMinigameActive() {
+  return Boolean(activeMinigame);
+}
+
+function cleanupLoopAndListeners() {
+  if (rafId) {
+    cancelAnimationFrame(rafId);
+    rafId = null;
+  }
+  if (timeoutTimerId) {
+    clearTimeout(timeoutTimerId);
+    timeoutTimerId = null;
+  }
+  if (resultTimerId) {
+    clearTimeout(resultTimerId);
+    resultTimerId = null;
+  }
+  if (keydownHandler) {
+    window.removeEventListener('keydown', keydownHandler, true);
+    keydownHandler = null;
+  }
+  if (pointerMoveHandler) {
+    window.removeEventListener('pointermove', pointerMoveHandler);
+    pointerMoveHandler = null;
+  }
+  if (pointerUpHandler) {
+    window.removeEventListener('pointerup', pointerUpHandler);
+    pointerUpHandler = null;
+  }
+}
+
+function closeMinigameOverlay() {
+  cleanupLoopAndListeners();
+  activeMinigame = null;
+  clearSavedMinigameState();
+  const overlay = document.getElementById('minigameOverlay');
+  if (overlay) {
+    overlay.classList.remove('open');
+    overlay.innerHTML = '';
+  }
+  document.body.classList.remove('minigame-open');
+}
+
+export function abortMinigameOnReset() {
+  closeMinigameOverlay();
+}
+
+function getProduceParticleColors(produceKey) {
+  const map = {
+    tomato: ['#ff5252', '#ff1744', '#ff8a80', '#d50000'],
+    lettuce: ['#81c784', '#4caf50', '#a5d6a7', '#2e7d32'],
+    pickles: ['#9ccc65', '#689f38', '#c5e1a5', '#33691e'],
+    'red-onion': ['#ce93d8', '#ab47bc', '#f3e5f5', '#7b1fa2'],
+    'white-onion': ['#fff9c4', '#f5f5f5', '#e0e0e0', '#fff59d'],
+    champignons: ['#d7ccc8', '#a1887f', '#efebe9', '#8d6e63'],
+    cheese: ['#ffd54f', '#ffb300', '#ffe082', '#ff8f00']
+  };
+  return map[produceKey] || ['#ffb300', '#ffe082', '#ffffff'];
+}
+
+function spawnBoardParticles(containerEl, produceKey) {
+  if (!containerEl) return;
+  const colors = getProduceParticleColors(produceKey);
+  const count = 12;
+  for (let i = 0; i < count; i++) {
+    const p = document.createElement('div');
+    p.className = 'mg-particle';
+    const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.4;
+    const dist = 42 + Math.random() * 58;
+    const dx = Math.cos(angle) * dist;
+    const dy = Math.sin(angle) * dist;
+    p.style.setProperty('--dx', `${dx.toFixed(1)}px`);
+    p.style.setProperty('--dy', `${dy.toFixed(1)}px`);
+    p.style.backgroundColor = colors[i % colors.length];
+    const size = 6 + Math.floor(Math.random() * 6);
+    p.style.width = `${size}px`;
+    p.style.height = `${size}px`;
+    containerEl.appendChild(p);
+    setTimeout(() => p.remove(), 550);
+  }
+}
+
+function spawnSinkWaterSplash(containerEl, xPct, yPct) {
+  if (!containerEl) return;
+  for (let i = 0; i < 4; i++) {
+    const drop = document.createElement('div');
+    drop.className = 'mg-water-splash';
+    const angle = Math.random() * Math.PI * 2;
+    const dist = 18 + Math.random() * 28;
+    drop.style.left = `${xPct}%`;
+    drop.style.top = `${yPct}%`;
+    drop.style.setProperty('--dx', `${(Math.cos(angle) * dist).toFixed(1)}px`);
+    drop.style.setProperty('--dy', `${(Math.sin(angle) * dist).toFixed(1)}px`);
+    containerEl.appendChild(drop);
+    setTimeout(() => drop.remove(), 450);
+  }
+}
+
+function applyMinigameOutcome(mg, success, reasonText = '') {
+  if (!mg || mg.status === 'finished') return;
+  mg.status = 'finished';
+  mg.isSuccess = Boolean(success);
+  saveMinigameState();
+
+  const overlay = document.getElementById('minigameOverlay');
+  const statusBanner = overlay?.querySelector('.mg-result-banner');
+  const imgEl = overlay?.querySelector('.mg-product-img');
+
+  if (mg.type === 'grill') {
+    const slot = state.grillSlots[mg.slotIndex];
+    if (slot) {
+      if (success) {
+        slot.state = 'ready';
+        slot.isFlipped = true;
+        slot.burnStartTime = Date.now();
+        slot.notified = true;
+        slot.isGlowing = true;
+        const cfg = GRILLABLE_ITEMS[slot.rawId];
+        if (imgEl && cfg) {
+          imgEl.src = cfg.cookedImage;
+          imgEl.classList.add('mg-anim-flip', 'orange-glow-item');
+        }
+        playSound(SOUNDS.complete);
+      } else {
+        slot.state = 'charred';
+        slot.isGlowing = false;
+        if (imgEl) {
+          imgEl.classList.add('mg-anim-shake', 'charred');
+        }
+        playSound(SOUNDS.burnt);
+      }
+      saveGrillState();
+      callHook('renderGrill');
+    }
+  } else if (mg.type === 'board') {
+    const slot = state.boardSlots[mg.slotIndex];
+    if (slot) {
+      if (success) {
+        slot.state = 'ready';
+        slot.notified = true;
+        slot.yieldCount = 6; // стандартные 3 + 3 бонусные единицы
+        slot.isSpoiled = false;
+        const cfg = BOARD_PRODUCE_ITEMS[slot.produceKey];
+        if (imgEl && cfg) {
+          imgEl.src = cfg.slicedImage;
+          imgEl.classList.add('mg-anim-pulse');
+        }
+        playSound(SOUNDS.complete);
+      } else {
+        slot.state = 'spoiled';
+        slot.notified = true;
+        slot.yieldCount = 1;
+        slot.isSpoiled = true;
+        slot.isGlowing = false;
+        if (imgEl) {
+          imgEl.classList.add('mg-anim-shake', 'spoiled-filter');
+        }
+        playSound(SOUNDS.wrongOrder);
+      }
+      saveBoardState();
+      callHook('renderBoard');
+    }
+  } else if (mg.type === 'sink') {
+    const slot = state.sinkSlots[mg.slotIndex];
+    if (slot) {
+      if (success) {
+        slot.state = 'ready';
+        slot.notified = true;
+        slot.isGlowing = true;
+        slot.isDirtyResult = false;
+        const cfg = SINK_WASHABLE_ITEMS[slot.unwashedId];
+        if (imgEl && cfg) {
+          imgEl.src = cfg.washedImage;
+          imgEl.classList.remove('unwashed-filter');
+          imgEl.classList.add('orange-glow-item');
+        }
+        playSound(SOUNDS.complete);
+      } else {
+        slot.state = 'ready';
+        slot.notified = true;
+        slot.isGlowing = false;
+        slot.isDirtyResult = true;
+        if (imgEl) {
+          imgEl.classList.add('mg-anim-shake');
+        }
+        playSound(SOUNDS.wrongOrder);
+      }
+      saveSinkState();
+      callHook('renderSink');
+    }
+  }
+
+  if (statusBanner) {
+    statusBanner.className = `mg-result-banner show ${success ? 'success' : 'fail'}`;
+    if (success) {
+      if (mg.type === 'grill') statusBanner.innerText = '✨ PERFECT FLIP! Ready + Orange Glow!';
+      else if (mg.type === 'board') statusBanner.innerText = '🔪 SUPER SLICE! +3 Bonus Yield!';
+      else statusBanner.innerText = '🧼 SPARKLING CLEAN! + Orange Glow!';
+    } else {
+      statusBanner.innerText = reasonText || (
+        mg.type === 'grill' ? '🔥 BURNT! Too slow or missed!' :
+        mg.type === 'board' ? '🥀 SPOILED! Not enough cuts!' :
+        '💧 STILL DIRTY! Time ran out!'
+      );
+    }
+  }
+
+  resultTimerId = setTimeout(() => {
+    closeMinigameOverlay();
+  }, RESULT_PAUSE_MS);
+}
+
+function buildGrillMinigameUI(overlay, mg) {
+  const cfg = GRILLABLE_ITEMS[mg.rawId];
+  const imgSrc = cfg ? cfg.rawImage : '';
+  const glowClass = mg.isGlowing ? 'orange-glow-item' : '';
+  const dirtyClass = mg.isDirty ? 'unwashed-filter' : '';
+
+  overlay.innerHTML = `
+    <div class="mg-window mg-theme-grill" role="dialog" aria-modal="true">
+      <div class="mg-header">
+        <span class="mg-title">🔥 Perfect Flip</span>
+        <span class="mg-hint">Tap / Click or press SPACE in the green zone!</span>
+      </div>
+      <div class="mg-grill-track-wrapper">
+        <div class="mg-grill-track" id="mgGrillTrack">
+          <div class="mg-grill-green-zone" style="left:${mg.greenStart}%; width:${mg.greenEnd - mg.greenStart}%;"></div>
+          <div class="mg-grill-cursor" id="mgGrillCursor" style="left:${mg.cursorPos}%;"></div>
+        </div>
+      </div>
+      <div class="mg-stage-box mg-grill-surface" id="mgGrillTapArea">
+        <img src="${imgSrc}" alt="${cfg?.name || 'Item'}" class="mg-product-img ${dirtyClass} ${glowClass}">
+        <div class="mg-result-banner"></div>
+      </div>
+      <button type="button" class="mg-action-btn" id="mgGrillActionBtn">FLIP NOW!</button>
+    </div>
+  `;
+
+  const triggerAttempt = (e) => {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    if (!activeMinigame || activeMinigame.status !== 'playing') return;
+    const hit = activeMinigame.cursorPos >= activeMinigame.greenStart && activeMinigame.cursorPos <= activeMinigame.greenEnd;
+    applyMinigameOutcome(activeMinigame, hit, hit ? '' : '💥 MISSED THE ZONE!');
+  };
+
+  overlay.querySelector('#mgGrillTapArea')?.addEventListener('pointerdown', triggerAttempt);
+  overlay.querySelector('#mgGrillActionBtn')?.addEventListener('pointerdown', triggerAttempt);
+
+  keydownHandler = (e) => {
+    if (e.code === 'Space' || e.key === ' ') {
+      e.preventDefault();
+      e.stopPropagation();
+      triggerAttempt();
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  };
+  window.addEventListener('keydown', keydownHandler, true);
+
+  let lastTs = performance.now();
+  const loop = (nowTs) => {
+    if (!activeMinigame || activeMinigame.status !== 'playing') return;
+    const dt = Math.min(0.1, (nowTs - lastTs) / 1000);
+    lastTs = nowTs;
+
+    const speed = 115; // % в секунду
+    activeMinigame.cursorPos += activeMinigame.cursorDir * speed * dt;
+    if (activeMinigame.cursorPos >= 100) {
+      activeMinigame.cursorPos = 100;
+      activeMinigame.cursorDir = -1;
+    } else if (activeMinigame.cursorPos <= 0) {
+      activeMinigame.cursorPos = 0;
+      activeMinigame.cursorDir = 1;
+    }
+
+    const cursorEl = document.getElementById('mgGrillCursor');
+    if (cursorEl) cursorEl.style.left = `${activeMinigame.cursorPos}%`;
+    rafId = requestAnimationFrame(loop);
+  };
+  rafId = requestAnimationFrame(loop);
+}
+
+function buildBoardMinigameUI(overlay, mg) {
+  const cfg = BOARD_PRODUCE_ITEMS[mg.produceKey];
+  const imgSrc = cfg ? cfg.rawImage : '';
+  const glowClass = mg.isGlowing ? 'orange-glow-item' : '';
+  const dirtyClass = mg.isDirty ? 'unwashed-filter' : '';
+
+  overlay.innerHTML = `
+    <div class="mg-window mg-theme-board" role="dialog" aria-modal="true">
+      <div class="mg-header">
+        <span class="mg-title">🔪 Rapid Chop</span>
+        <span class="mg-timer" id="mgBoardTimer">5.00s</span>
+      </div>
+      <div class="mg-progress-row">
+        <div class="mg-progress-track">
+          <div class="mg-progress-fill" id="mgBoardProgressFill" style="width:${(mg.clicks / mg.targetClicks) * 100}%"></div>
+        </div>
+        <span class="mg-counter" id="mgBoardCounter">${mg.clicks}/${mg.targetClicks}</span>
+      </div>
+      <div class="mg-stage-box mg-board-surface" id="mgBoardTapArea">
+        <img src="${imgSrc}" alt="${cfg?.name || 'Produce'}" class="mg-product-img ${dirtyClass} ${glowClass}" id="mgBoardProductImg">
+        <div class="mg-particles-layer" id="mgBoardParticles"></div>
+        <div class="mg-result-banner"></div>
+      </div>
+      <div class="mg-footer-note">Tap / Click the produce ${mg.targetClicks} times!</div>
+    </div>
+  `;
+
+  const tapArea = overlay.querySelector('#mgBoardTapArea');
+  const productImg = overlay.querySelector('#mgBoardProductImg');
+  const particlesLayer = overlay.querySelector('#mgBoardParticles');
+
+  const handleChopTap = (e) => {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    if (!activeMinigame || activeMinigame.status !== 'playing') return;
+
+    activeMinigame.clicks = Math.min(activeMinigame.targetClicks, activeMinigame.clicks + 1);
+    playSound(SOUNDS.chop);
+
+    if (productImg) {
+      productImg.classList.remove('mg-anim-pulse');
+      void productImg.offsetWidth;
+      productImg.classList.add('mg-anim-pulse');
+    }
+    spawnBoardParticles(particlesLayer, activeMinigame.produceKey);
+
+    const pct = (activeMinigame.clicks / activeMinigame.targetClicks) * 100;
+    const fillEl = document.getElementById('mgBoardProgressFill');
+    const countEl = document.getElementById('mgBoardCounter');
+    if (fillEl) fillEl.style.width = `${pct}%`;
+    if (countEl) countEl.innerText = `${activeMinigame.clicks}/${activeMinigame.targetClicks}`;
+
+    saveMinigameState();
+
+    if (activeMinigame.clicks >= activeMinigame.targetClicks) {
+      applyMinigameOutcome(activeMinigame, true);
+    }
+  };
+
+  tapArea?.addEventListener('pointerdown', handleChopTap);
+
+  keydownHandler = (e) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  };
+  window.addEventListener('keydown', keydownHandler, true);
+
+  const loop = () => {
+    if (!activeMinigame || activeMinigame.status !== 'playing') return;
+    const elapsed = Date.now() - activeMinigame.startedAt;
+    const remainingMs = Math.max(0, activeMinigame.durationMs - elapsed);
+    const timerEl = document.getElementById('mgBoardTimer');
+    if (timerEl) timerEl.innerText = `${(remainingMs / 1000).toFixed(2)}s`;
+
+    if (remainingMs <= 0) {
+      const won = activeMinigame.clicks >= activeMinigame.targetClicks;
+      applyMinigameOutcome(activeMinigame, won);
+      return;
+    }
+    rafId = requestAnimationFrame(loop);
+  };
+  rafId = requestAnimationFrame(loop);
+}
+
+function buildSinkMinigameUI(overlay, mg) {
+  const cfg = SINK_WASHABLE_ITEMS[mg.unwashedId];
+  const imgSrc = cfg ? cfg.rawImage : '';
+
+  const spotsHtml = mg.spots.map((sp, idx) => `
+    <div class="mg-dirt-spot" data-spot-idx="${idx}" style="left:${sp.x}%; top:${sp.y}%; width:${sp.radius * 2}px; height:${sp.radius * 2}px; opacity:${sp.hp}; transform: translate(-50%, -50%) scale(${0.35 + sp.hp * 0.65});"></div>
+  `).join('');
+
+  overlay.innerHTML = `
+    <div class="mg-window mg-theme-sink" role="dialog" aria-modal="true">
+      <div class="mg-header">
+        <span class="mg-title">🧼 Scrub the Spots</span>
+        <span class="mg-timer" id="mgSinkTimer">10.0s</span>
+      </div>
+      <div class="mg-progress-row">
+        <div class="mg-progress-track">
+          <div class="mg-progress-fill sink-fill" id="mgSinkProgressFill" style="width:0%"></div>
+        </div>
+        <span class="mg-counter" id="mgSinkCounter">0%</span>
+      </div>
+      <div class="mg-stage-box mg-sink-surface" id="mgSinkArea">
+        <div class="mg-sink-item-box" id="mgSinkItemBox">
+          <img src="${imgSrc}" alt="${cfg?.name || 'Produce'}" class="mg-product-img unwashed-filter" id="mgSinkProductImg">
+          <div class="mg-spots-layer" id="mgSinkSpotsLayer">${spotsHtml}</div>
+        </div>
+        <div class="mg-sponge-cursor" id="mgSpongeCursor">🧽</div>
+        <div class="mg-result-banner"></div>
+      </div>
+      <div class="mg-footer-note">Move the sponge over all dirt spots!</div>
+    </div>
+  `;
+
+  const sinkArea = overlay.querySelector('#mgSinkArea');
+  const spotsLayer = overlay.querySelector('#mgSinkSpotsLayer');
+  const spongeEl = overlay.querySelector('#mgSpongeCursor');
+  let isPointerDown = false;
+  let lastSplashTime = 0;
+
+  const updateProgressUI = () => {
+    const totalInitial = activeMinigame.spots.length;
+    const remaining = activeMinigame.spots.reduce((acc, s) => acc + Math.max(0, s.hp), 0);
+    const pct = Math.min(100, Math.round(((totalInitial - remaining) / totalInitial) * 100));
+    const fillEl = document.getElementById('mgSinkProgressFill');
+    const countEl = document.getElementById('mgSinkCounter');
+    if (fillEl) fillEl.style.width = `${pct}%`;
+    if (countEl) countEl.innerText = `${pct}%`;
+
+    const prodImg = document.getElementById('mgSinkProductImg');
+    if (prodImg && pct >= 85) {
+      prodImg.classList.remove('unwashed-filter');
+    }
+    return remaining <= 0.01;
+  };
+
+  updateProgressUI();
+
+  const scrubAtClientPos = (clientX, clientY) => {
+    if (!activeMinigame || activeMinigame.status !== 'playing' || !sinkArea || !spotsLayer) return;
+    const areaRect = sinkArea.getBoundingClientRect();
+    const relX = Math.max(0, Math.min(areaRect.width, clientX - areaRect.left));
+    const relY = Math.max(0, Math.min(areaRect.height, clientY - areaRect.top));
+
+    if (spongeEl) {
+      spongeEl.style.left = `${relX}px`;
+      spongeEl.style.top = `${relY}px`;
+      spongeEl.classList.add('scrubbing');
+    }
+
+    const layerRect = spotsLayer.getBoundingClientRect();
+    let scrubbedAny = false;
+
+    activeMinigame.spots.forEach((spot, idx) => {
+      if (spot.hp <= 0) return;
+      const spotCenterX = layerRect.left + (spot.x / 100) * layerRect.width;
+      const spotCenterY = layerRect.top + (spot.y / 100) * layerRect.height;
+      const dist = Math.hypot(clientX - spotCenterX, clientY - spotCenterY);
+      const hitRadius = spot.radius + 26;
+
+      if (dist <= hitRadius) {
+        spot.hp = Math.max(0, spot.hp - 0.14);
+        scrubbedAny = true;
+        const spotEl = spotsLayer.querySelector(`[data-spot-idx="${idx}"]`);
+        if (spotEl) {
+          if (spot.hp <= 0) {
+            spotEl.style.display = 'none';
+          } else {
+            spotEl.style.opacity = String(spot.hp);
+            spotEl.style.transform = `translate(-50%, -50%) scale(${0.35 + spot.hp * 0.65})`;
+          }
+        }
+      }
+    });
+
+    if (scrubbedAny) {
+      const now = Date.now();
+      if (now - lastSplashTime > 120) {
+        lastSplashTime = now;
+        const xPct = (relX / Math.max(1, areaRect.width)) * 100;
+        const yPct = (relY / Math.max(1, areaRect.height)) * 100;
+        spawnSinkWaterSplash(sinkArea, xPct, yPct);
+      }
+      saveMinigameState();
+      if (updateProgressUI()) {
+        applyMinigameOutcome(activeMinigame, true);
+      }
+    }
+  };
+
+  sinkArea?.addEventListener('pointerdown', (e) => {
+    isPointerDown = true;
+    scrubAtClientPos(e.clientX, e.clientY);
+  });
+
+  pointerMoveHandler = (e) => {
+    if (!activeMinigame || activeMinigame.status !== 'playing') return;
+    if (e.pointerType === 'mouse' || isPointerDown) {
+      scrubAtClientPos(e.clientX, e.clientY);
+    }
+  };
+  pointerUpHandler = () => {
+    isPointerDown = false;
+    spongeEl?.classList.remove('scrubbing');
+  };
+
+  window.addEventListener('pointermove', pointerMoveHandler);
+  window.addEventListener('pointerup', pointerUpHandler);
+
+  keydownHandler = (e) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  };
+  window.addEventListener('keydown', keydownHandler, true);
+
+  const loop = () => {
+    if (!activeMinigame || activeMinigame.status !== 'playing') return;
+    const elapsed = Date.now() - activeMinigame.startedAt;
+    const remainingMs = Math.max(0, activeMinigame.durationMs - elapsed);
+    const timerEl = document.getElementById('mgSinkTimer');
+    if (timerEl) timerEl.innerText = `${(remainingMs / 1000).toFixed(1)}s`;
+
+    if (remainingMs <= 0) {
+      const allClean = activeMinigame.spots.every(s => s.hp <= 0);
+      applyMinigameOutcome(activeMinigame, allClean);
+      return;
+    }
+    rafId = requestAnimationFrame(loop);
+  };
+  rafId = requestAnimationFrame(loop);
+}
+
+function mountMinigame(mg) {
+  cleanupLoopAndListeners();
+  activeMinigame = mg;
+  saveMinigameState();
+
+  const overlay = document.getElementById('minigameOverlay');
+  if (!overlay) return;
+
+  document.body.classList.add('minigame-open');
+  overlay.classList.add('open');
+
+  if (mg.type === 'grill') buildGrillMinigameUI(overlay, mg);
+  else if (mg.type === 'board') buildBoardMinigameUI(overlay, mg);
+  else if (mg.type === 'sink') buildSinkMinigameUI(overlay, mg);
+
+  const elapsed = Date.now() - mg.startedAt;
+  const remainingGlobal = Math.max(500, GLOBAL_TIMEOUT_MS - elapsed);
+  timeoutTimerId = setTimeout(() => {
+    if (activeMinigame && activeMinigame.status === 'playing') {
+      applyMinigameOutcome(activeMinigame, false, '⌛ TIME OUT!');
+    }
+  }, remainingGlobal);
+}
+
+export function tryStartStationMinigame(type, slotIndex) {
+  if (!state.minigamesEnabled) return false;
+  if (activeMinigame) return false;
+  if (Math.random() >= MINIGAME_TRIGGER_CHANCE) return false;
+
+  if (type === 'grill') {
+    const slot = state.grillSlots[slotIndex];
+    if (!slot) return false;
+    const greenWidth = 22;
+    const greenStart = 25 + Math.floor(Math.random() * (75 - greenWidth - 25));
+    mountMinigame({
+      type: 'grill',
+      slotIndex,
+      rawId: slot.rawId,
+      isDirty: Boolean(slot.isDirty),
+      isGlowing: Boolean(slot.isGlowing),
+      startedAt: Date.now(),
+      durationMs: GLOBAL_TIMEOUT_MS,
+      cursorPos: 0,
+      cursorDir: 1,
+      greenStart,
+      greenEnd: greenStart + greenWidth,
+      status: 'playing',
+      isSuccess: false
+    });
+    return true;
+  }
+
+  if (type === 'board') {
+    const slot = state.boardSlots[slotIndex];
+    if (!slot) return false;
+    mountMinigame({
+      type: 'board',
+      slotIndex,
+      produceKey: slot.produceKey,
+      isDirty: Boolean(slot.isDirty),
+      isGlowing: Boolean(slot.isGlowing),
+      startedAt: Date.now(),
+      durationMs: 5000,
+      clicks: 0,
+      targetClicks: 10,
+      status: 'playing',
+      isSuccess: false
+    });
+    return true;
+  }
+
+  if (type === 'sink') {
+    const slot = state.sinkSlots[slotIndex];
+    if (!slot) return false;
+    const spotsCount = 5;
+    const spots = [];
+    for (let i = 0; i < spotsCount; i++) {
+      spots.push({
+        x: 24 + Math.round(Math.random() * 52),
+        y: 24 + Math.round(Math.random() * 52),
+        radius: 17 + Math.round(Math.random() * 6),
+        hp: 1
+      });
+    }
+    mountMinigame({
+      type: 'sink',
+      slotIndex,
+      unwashedId: slot.unwashedId,
+      isDirty: true,
+      isGlowing: false,
+      startedAt: Date.now(),
+      durationMs: 10000,
+      spots,
+      status: 'playing',
+      isSuccess: false
+    });
+    return true;
+  }
+
+  return false;
+}
+
+export function restoreActiveMinigameIfNeeded() {
+  const raw = localStorage.getItem(getMinigameStorageKey());
+  if (!raw) {
+    closeMinigameOverlay();
+    return;
+  }
+
+  let saved;
+  try {
+    saved = JSON.parse(raw);
+  } catch (e) {
+    clearSavedMinigameState();
+    return;
+  }
+
+  if (!saved || !saved.type) {
+    clearSavedMinigameState();
+    return;
+  }
+
+  if (!state.minigamesEnabled) {
+    clearSavedMinigameState();
+    return;
+  }
+
+  const slotValid =
+    (saved.type === 'grill' && state.grillSlots[saved.slotIndex]) ||
+    (saved.type === 'board' && state.boardSlots[saved.slotIndex]) ||
+    (saved.type === 'sink' && state.sinkSlots[saved.slotIndex]);
+
+  if (!slotValid) {
+    clearSavedMinigameState();
+    return;
+  }
+
+  const elapsed = Date.now() - (saved.startedAt || Date.now());
+  if (elapsed >= GLOBAL_TIMEOUT_MS || saved.status === 'finished') {
+    mountMinigame({ ...saved, status: 'playing' });
+    applyMinigameOutcome(activeMinigame, Boolean(saved.isSuccess), '⌛ TIME OUT!');
+    return;
+  }
+
+  mountMinigame(saved);
+}
+
+registerHook('isMinigameActive', isMinigameActive);
+registerHook('tryStartStationMinigame', tryStartStationMinigame);
+registerHook('abortMinigameOnReset', abortMinigameOnReset);
