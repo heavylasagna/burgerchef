@@ -174,10 +174,7 @@ function startWashingSlot(index) {
 }
 
 export function updateSinkLogic() {
-  if (callHook('isMinigameActive')) {
-    manageWashingAudio(false);
-    return;
-  }
+  if (callHook('isMinigameActive')) return;
   const now = Date.now();
   let needsSave = false;
   let activeWashingCount = 0;
@@ -296,7 +293,7 @@ export function renderSink() {
     }
   });
 
-  if (!callHook('isMinigameActive')) manageWashingAudio(hasWashing);
+  manageWashingAudio(hasWashing);
   applyStationMobileResponsiveLayout();
   callHook('updateStationNotificationDots');
   callHook('updatePutAwayButtonState');
@@ -550,10 +547,7 @@ export function addToGrill(rawId) {
 }
 
 export function updateGrillLogic() {
-  if (callHook('isMinigameActive')) {
-    manageSizzlingAudio(false);
-    return;
-  }
+  if (callHook('isMinigameActive')) return;
   const now = Date.now();
   let needsSave = false;
   const instant = isInstantFinishActive();
@@ -683,7 +677,7 @@ export function renderGrill() {
     slotEl.innerHTML = `${extraHtml}<div class="grill-item-wrapper"><img src="${imgsrc}" class="grill-item ${stateFilterClass} ${glowClass}"><div class="oil-splash-container" id="splash-container-${index}"></div></div>${progressBarHtml}`;
   });
 
-  if (!callHook('isMinigameActive')) manageSizzlingAudio(hasActiveCooking);
+  manageSizzlingAudio(hasActiveCooking);
   applyStationMobileResponsiveLayout();
   callHook('updateStationNotificationDots');
   callHook('updatePutAwayButtonState');
