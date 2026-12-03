@@ -14,9 +14,7 @@ import {
   getUpgradeLevel,
   saveUpgradesState,
   syncStationSlotArraysToTargetCount,
-  getTurboBaseDurationSeconds,
   getQuestRewardMultiplier,
-  getCurrentSpeed,
   loadModeData,
   saveStock,
   saveGrillState,
@@ -31,10 +29,6 @@ import {
   playSound,
   loadMusicTrack,
   stopMusicPlayback,
-  toggleMusicPlayback,
-  prevMusicTrack,
-  nextMusicTrack,
-  getPlayPauseBtnEl,
   setSfxVolumeLevel,
   setMusicVolumeLevel,
   setCurrentTrackIndex,
@@ -64,20 +58,17 @@ import {
   renderSinkWashedInventory,
   renderSauces,
   updateBurgerDisplay,
-  updateActionButtonsVisibility,
   positionServeButtonOnMobile,
   resetAssemblyUiState
 } from './assembly.js';
 import {
-  getRandomTimeForSpeed,
-  triggerRandomOrder,
-  loadCriticModifierState,
-  updateCriticModifierBadge,
   updateOrderWidgetsText,
-  startIndecisiveDiceLoop,
-  stopIndecisiveDiceLoop,
-  formatTime
+  startIndecisiveDiceLoop
 } from './orders.js';
+import {
+  clearActiveMinigameState,
+  setMinigamesDisabled
+} from './minigames.js';
 
 let activeInventoryTab = 'all';
 let activeShopTab = 'all';
@@ -90,12 +81,6 @@ export function resetModalsUiState() {
   activeInventoryTab = 'all';
   activeShopTab = 'all';
   activeRecipeCategory = 'all';
-  currentTutorialStep = 0;
-  mobileTutorialInitialScreen = null;
-  if (pinnedFadeTimer) {
-    clearTimeout(pinnedFadeTimer);
-    pinnedFadeTimer = null;
-  }
 }
 
 function normalizeSingleUpgradesTabInContainer(containerSelector, switchFnName, activeTabRef) {
@@ -149,19 +134,6 @@ function syncSlotsAfterUpgradeChange(upgradeId) {
 window.switchInventoryTab = (tab) => {
   activeInventoryTab = tab;
   normalizeSingleUpgradesTabInContainer('#inventoryTabs', 'switchInventoryTab', () => activeInventoryTab);
-  renderInventoryModal();
-};
-
-window.downgradeUpgradeFromBackpack = (upgradeId) => {
-  if (state.currentGameMode !== 'sandbox') return;
-  const cfg = UPGRADES_CONFIG[upgradeId];
-  const lv = getUpgradeLevel(upgradeId);
-  if (!cfg || lv <= 0) return;
-  state.upgradesLevels[upgradeId] = lv - 1;
-  saveUpgradesState();
-  syncSlotsAfterUpgradeChange(upgradeId);
-  playSound(SOUNDS.buttons);
-  showToast('Upgrade Lowered', `${cfg.name} (${lv - 1}/${cfg.maxLevel})`, 'warning');
   renderInventoryModal();
 };
 
@@ -226,42 +198,15 @@ window.switchShopTab = (tab) => {
   renderShopModal();
 };
 
-window.buyUpgrade = (upgradeId) => {
-  const cfg = UPGRADES_CONFIG[upgradeId];
-  const lv = getUpgradeLevel(upgradeId);
-  if (!cfg || lv >= cfg.maxLevel) return;
-  const price = cfg.prices[lv + 1] ?? 0;
-  if (state.currentGameMode !== 'sandbox') {
-    if (isNaN(state.playerMoney)) state.playerMoney = 100.00;
-    if (state.playerMoney < price) { showToast('Not enough money!', `Need $${price.toFixed(2)} for ${cfg.name}`, 'error'); return; }
-    state.playerMoney -= price;
-    updateMoneyDisplay(price, false);
-  }
-  state.upgradesLevels[upgradeId] = lv + 1;
-  saveUpgradesState();
-  syncSlotsAfterUpgradeChange(upgradeId);
-  playSound(SOUNDS.buy);
-  showToast('Upgrade Purchased!', `${cfg.name} (${lv + 1}/${cfg.maxLevel})`, 'success');
-  renderShopModal();
-};
-
-window.downgradeUpgradeSandbox = (upgradeId) => {
-  if (state.currentGameMode !== 'sandbox') return;
-  const cfg = UPGRADES_CONFIG[upgradeId];
-  const lv = getUpgradeLevel(upgradeId);
-  if (!cfg || lv <= 0) return;
-  state.upgradesLevels[upgradeId] = lv - 1;
-  saveUpgradesState();
-  syncSlotsAfterUpgradeChange(upgradeId);
-  playSound(SOUNDS.buttons);
-  showToast('Upgrade Lowered', `${cfg.name} (${lv - 1}/${cfg.maxLevel})`, 'warning');
-  renderShopModal();
-};
-
 export function renderShopModal() {
   const body = document.getElementById('shopModalBody');
   if (!body) return;
   normalizeSingleUpgradesTabInContainer('#shopTabs', 'switchShopTab', () => activeShopTab);
+
+  const buyAllBtn = document.getElementById('shopBuyAllBtn');
+  if (buyAllBtn) {
+    buyAllBtn.dataset.isUpgradesTab = activeShopTab === 'upgrades' ? 'true' : 'false';
+  }
 
   let searchInput = document.getElementById('shopSearchInput');
   const searchTerm = searchInput ? searchInput.value.toLowerCase().trim() : '';
@@ -311,70 +256,20 @@ export function renderShopModal() {
   window.updateShopBuyAllTotal();
 }
 
-window.updateItemTotal = (id) => {
-  const input = document.getElementById(`qty-${id}`);
-  const totalDiv = document.getElementById(`total-${id}`);
-  if (!input || !totalDiv) return;
-  const val = Math.max(0, Math.min(100, parseInt(input.value, 10) || 0));
-  totalDiv.innerText = `$${((ITEM_PRICES[id] || 1) * val).toFixed(2)}`;
-};
-
-window.changeQty = (id, delta) => {
-  const input = document.getElementById(`qty-${id}`);
-  if (!input) return;
-  input.value = Math.max(0, Math.min(100, (parseInt(input.value, 10) || 0) + delta));
-  window.updateItemTotal(id);
-  window.updateShopBuyAllTotal();
-};
-
 window.updateShopBuyAllTotal = () => {
   const buyAllBtn = document.getElementById('shopBuyAllBtn');
-  if (activeShopTab === 'upgrades') {
-    if (buyAllBtn) { buyAllBtn.innerText = 'Buy All ($0.00)'; buyAllBtn.disabled = true; }
+  if (!buyAllBtn) return;
+  if (activeShopTab === 'upgrades' || buyAllBtn.dataset.isUpgradesTab === 'true') {
+    buyAllBtn.innerText = 'Buy All ($0.00)';
+    buyAllBtn.disabled = true;
     return;
   }
   let grandTotal = 0;
   document.querySelectorAll('.shop-qty-input').forEach(input => {
     grandTotal += (ITEM_PRICES[input.getAttribute('data-id')] || 1) * (parseInt(input.value, 10) || 0);
   });
-  if (buyAllBtn) { buyAllBtn.innerText = `Buy All ($${grandTotal.toFixed(2)})`; buyAllBtn.disabled = grandTotal <= 0; }
-};
-
-window.buyAllSelectedShopItems = () => {
-  if (activeShopTab === 'upgrades') return;
-  let grandTotal = 0;
-  const itemsToBuy = [];
-  document.querySelectorAll('.shop-qty-input').forEach(input => {
-    const id = input.getAttribute('data-id');
-    const qty = parseInt(input.value, 10) || 0;
-    if (qty > 0 && id) {
-      const cost = (ITEM_PRICES[id] || 1) * qty;
-      itemsToBuy.push({ id, qty, cost });
-      grandTotal += cost;
-    }
-  });
-  if (!itemsToBuy.length) { showToast('Select items first', '', 'warning'); return; }
-  if (state.currentGameMode !== 'sandbox') {
-    if (isNaN(state.playerMoney)) state.playerMoney = 100.00;
-    if (state.playerMoney < grandTotal) { showToast('Not enough money!', '', 'error'); return; }
-    state.playerMoney -= grandTotal;
-    updateMoneyDisplay(grandTotal, false);
-  }
-  let totalQty = 0;
-  itemsToBuy.forEach(item => {
-    state.ingredientStock[item.id] = (parseInt(state.ingredientStock[item.id], 10) || 0) + item.qty;
-    totalQty += item.qty;
-    const el = document.getElementById(`qty-${item.id}`);
-    if (el) { el.value = 0; window.updateItemTotal(item.id); }
-  });
-  saveStock();
-  trackQuestProgress('buy_items', totalQty);
-  renderIngredientsMenu(); renderSauces(); renderShopModal();
-  if (state.currentScreen === 'grill') { renderGrillIngredientsMenu(); renderGrillCookedInventory(); }
-  else if (state.currentScreen === 'board') { renderBoardUncutMenu(); renderBoardSlicedInventory(); }
-  else if (state.currentScreen === 'sink') { renderSinkUnwashedMenu(); renderSinkWashedInventory(); }
-  playSound(SOUNDS.buy);
-  showToast('Purchase Successful!', `Bought items for $${grandTotal.toFixed(2)}`, 'success');
+  buyAllBtn.innerText = `Buy All ($${grandTotal.toFixed(2)})`;
+  buyAllBtn.disabled = grandTotal <= 0;
 };
 
 export function updateShopBalanceHeader() {
@@ -396,23 +291,14 @@ export function updateShopBalanceHeader() {
   }
 }
 
-export function unlockAchievement(ach) {
-  if (!state.unlockedAchievements[ach.id]) {
-    state.unlockedAchievements[ach.id] = true;
-    localStorage.setItem('unlocked_achievements', JSON.stringify(state.unlockedAchievements));
-    showToast(ach.title, 'Secret achievement unlocked!', 'success');
-    playSound(SOUNDS[ach.sound] || SOUNDS.achievement);
-    localStorage.setItem('seen_achievements_badge', 'false');
-    updateAchievementsBadge();
-  }
-}
-
 export function checkSpecialCombos() {
   if (!state.currentBurger.length) return;
   const achIds = state.currentBurger.map(i => (i.isRaw && i.rawId ? i.rawId : i.id));
   SECRET_ACHIEVEMENTS.forEach(ach => {
     if (ach.ids.length > 0 && achIds.length === ach.ids.length && achIds.every((v, idx) => v === ach.ids[idx])) {
-      unlockAchievement(ach);
+      if (typeof state.hooks.unlockAchievement === 'function') {
+        state.hooks.unlockAchievement(ach);
+      }
     }
   });
 }
@@ -456,7 +342,7 @@ export function renderRecipesModal(savedScroll = null) {
     { id: 'vegetarian', label: 'Vegetarian' }, { id: 'vegan', label: 'Vegan' }, { id: 'secret', label: 'Secret' }
   ];
   if (tabsEl) {
-    tabsEl.innerHTML = cats.map(c => `<button type="button" class="recipe-tab ${activeRecipeCategory === c.id ? 'active' : ''}" onclick="window.switchRecipeCategory('${c.id}')">${c.label}</button>`).join('');
+    tabsEl.innerHTML = cats.map(c => `<button class="recipe-tab ${activeRecipeCategory === c.id ? 'active' : ''}" onclick="window.handleTabClick('switchRecipeCategory', '${c.id}')">${c.label}</button>`).join('');
     setupWheelScrollForContainer(tabsEl);
     tabsEl.scrollLeft = actualScroll;
   }
@@ -467,23 +353,13 @@ export function renderRecipesModal(savedScroll = null) {
     .filter(item => (!item.isSecret || state.unlockedAchievements[item.id]) && itemMatchesRecipeCategory(item, activeRecipeCategory) && item.name.toLowerCase().includes(searchTerm))
     .map(item => {
       const icons = (item.ids || []).map(id => ITEM_IMAGES[id] ? `<img src="${ITEM_IMAGES[id]}">` : '').join('');
-      const pinBtn = item.ids?.length ? `<button type="button" class="btn-pin ${state.pinnedBurger?.name === item.name ? 'pinned' : ''}" onclick="window.pinRecipe('${item.name}')">📌</button>` : '';
+      const pinBtn = item.ids?.length ? `<button class="btn-pin ${state.pinnedBurger?.name === item.name ? 'pinned' : ''}" onclick="window.pinRecipe('${item.name}')">📌</button>` : '';
       return `<div class="recipe-card"><div class="recipe-info"><h4>${item.name}</h4><div class="recipe-visual">${icons}</div></div>${pinBtn}</div>`;
     }).join('');
 
   const listContainer = body.querySelector('.recipe-list-container');
   if (listContainer) listContainer.innerHTML = itemsHtml;
 }
-
-window.pinRecipe = (name) => {
-  const found = REGULAR_RECIPES.find(r => r.name === name) || SECRET_ACHIEVEMENTS.find(a => a.title === name);
-  if (!found?.ids) return;
-  state.pinnedBurger = state.pinnedBurger?.name === name ? null : { name: found.name || found.title, ids: found.ids };
-  if (state.pinnedBurger) localStorage.setItem('pinned_burger', JSON.stringify(state.pinnedBurger));
-  else localStorage.removeItem('pinned_burger');
-  renderRecipesModal();
-  updatePinnedWidget();
-};
 
 export function updatePinnedWidget() {
   const widget = document.getElementById('pinnedRecipeWidget');
@@ -600,76 +476,6 @@ export function renderQuestsModal() {
     card.innerHTML = `<div class="quest-header"><span class="quest-title">${q.title}</span><span class="quest-reward">+$${scaledReward.toFixed(2)}</span></div><div class="quest-progress-info"><span>Progress</span><span>${q.current} / ${q.target}</span></div><div class="quest-progress-track"><div class="quest-progress-fill" style="width: ${Math.min(100, (q.current / q.target) * 100)}%"></div></div><button class="btn-claim-reward" ${q.claimed || !q.completed ? 'disabled' : ''} onclick="window.claimQuestReward(${index})">${q.claimed ? 'Claimed ✔' : 'Claim Reward'}</button>`;
     body.appendChild(card);
   });
-}
-
-window.claimQuestReward = (index) => {
-  const q = state.dailyQuestsData?.quests?.[index];
-  if (q && q.completed && !q.claimed) {
-    q.claimed = true;
-    saveQuestsState();
-    const payout = Math.round(q.reward * getQuestRewardMultiplier() * 100) / 100;
-    if (state.currentGameMode !== 'sandbox') { state.playerMoney += payout; updateMoneyDisplay(payout, true); }
-    playSound(SOUNDS.buy);
-    showToast('Reward Claimed!', `+$${payout.toFixed(2)}`, 'success');
-    renderQuestsModal();
-    updateQuestsBadge();
-  }
-};
-
-export function updateSpeedButtonsUI(speed) {
-  document.querySelectorAll('.speed-btn').forEach(btn => btn.classList.toggle('active', btn.getAttribute('data-speed') === speed));
-}
-
-export function applyGameMode(mode) {
-  const previousMode = state.currentGameMode;
-  state.currentGameMode = mode;
-  localStorage.setItem('burger_game_mode', mode);
-  loadModeData();
-
-  document.getElementById('modeSandboxBtn')?.classList.toggle('active', mode === 'sandbox');
-  document.getElementById('modeCasualBtn')?.classList.toggle('active', mode === 'casual');
-  document.getElementById('modeTurboBtn')?.classList.toggle('active', mode === 'turbo');
-
-  const topWidget = document.getElementById('topOrderWidget');
-  const speedButtonsGrid = document.getElementById('speedButtonsGrid');
-  const speed = getCurrentSpeed();
-
-  if (previousMode !== mode && speed !== 'no-orders' && !state.currentActiveOrder) {
-    if (speed === 'turbo') triggerRandomOrder();
-    else { state.timeUntilNextOrder = getRandomTimeForSpeed(speed); localStorage.setItem(getModeKey('time_until_next_order'), state.timeUntilNextOrder); }
-  }
-
-  if (mode === 'sandbox' || mode === 'casual') {
-    speedButtonsGrid?.classList.remove('disabled');
-    updateSpeedButtonsUI(speed);
-    topWidget?.classList.toggle('hidden', speed === 'no-orders');
-  } else if (mode === 'turbo') {
-    speedButtonsGrid?.classList.add('disabled');
-    topWidget?.classList.remove('hidden');
-    state.currentTurboTimeLeft = getTurboBaseDurationSeconds();
-    if (!state.currentActiveOrder) triggerRandomOrder();
-  }
-
-  updateActionButtonsVisibility();
-  updateMoneyDisplay();
-  renderIngredientsMenu();
-  updateBurgerDisplay(false);
-  renderSauces();
-  updateQuestsBadge();
-
-  if (state.currentScreen === 'grill') { renderGrillIngredientsMenu(); renderGrillCookedInventory(); initGrillStructure(); renderGrill(); }
-  else if (state.currentScreen === 'board') { renderBoardUncutMenu(); renderBoardSlicedInventory(); initBoardStructure(); renderBoard(); }
-  else if (state.currentScreen === 'sink') { renderSinkUnwashedMenu(); renderSinkWashedInventory(); initSinkStructure(); renderSink(); }
-
-  loadCriticModifierState();
-  updateCriticModifierBadge();
-  if (state.currentActiveOrder) {
-    if (state.currentGameMode === 'turbo') updateOrderWidgetsText(state.currentActiveOrder.name, formatTime(state.currentTurboTimeLeft));
-    else updateOrderWidgetsText(state.currentActiveOrder.name);
-    startIndecisiveDiceLoop();
-  } else {
-    stopIndecisiveDiceLoop();
-  }
 }
 
 const tutorialSteps = [
@@ -888,84 +694,49 @@ export function initModalsAndSettings() {
     positionMusicToast();
   });
 
-  document.getElementById('modeSandboxBtn')?.addEventListener('click', () => applyGameMode('sandbox'));
-  document.getElementById('modeCasualBtn')?.addEventListener('click', () => applyGameMode('casual'));
-  document.getElementById('modeTurboBtn')?.addEventListener('click', () => applyGameMode('turbo'));
-
-  document.querySelectorAll('.speed-btn').forEach(btn => {
-    btn.onclick = () => {
-      if (state.currentGameMode === 'turbo') return;
-      const newSpeed = btn.getAttribute('data-speed');
-      state.modeSpeeds[state.currentGameMode] = newSpeed;
-      localStorage.setItem('burger_mode_speeds', JSON.stringify(state.modeSpeeds));
-      updateSpeedButtonsUI(newSpeed);
-      state.currentActiveOrder = null;
-      localStorage.removeItem(getModeKey('current_active_order'));
-      const topWidget = document.getElementById('topOrderWidget');
-      if (newSpeed === 'no-orders') topWidget?.classList.add('hidden');
-      else if (newSpeed === 'turbo') { topWidget?.classList.remove('hidden'); triggerRandomOrder(); }
-      else {
-        topWidget?.classList.remove('hidden');
-        state.timeUntilNextOrder = getRandomTimeForSpeed(newSpeed);
-        localStorage.setItem(getModeKey('time_until_next_order'), state.timeUntilNextOrder);
-      }
-      updateActionButtonsVisibility();
-      if (questsModal?.classList.contains('open')) renderQuestsModal();
-    };
-  });
-
-  const sfxRange = document.getElementById('sfxVolumeRange') || document.getElementById('volumeRange');
-  const sfxVal = document.getElementById('sfxVolumeVal') || document.getElementById('volumeVal');
-  if (sfxRange) {
-    sfxRange.oninput = () => {
-      const val = Math.max(0, Math.min(100, parseInt(sfxRange.value, 10) || 0));
-      setSfxVolumeLevel(val / 100);
-      if (sfxVal) sfxVal.innerText = `${val}%`;
-      localStorage.setItem('burger_sfx_volume', String(val / 100));
-      localStorage.setItem('burger_volume', String(val / 100));
-    };
-  }
-
-  const musicRange = document.getElementById('musicVolumeRange');
-  const musicVal = document.getElementById('musicVolumeVal');
-  if (musicRange) {
-    musicRange.oninput = () => {
-      const val = Math.max(0, Math.min(100, parseInt(musicRange.value, 10) || 0));
-      setMusicVolumeLevel(val / 100);
-      if (musicVal) musicVal.innerText = `${val}%`;
-      localStorage.setItem('burger_music_volume', String(val / 100));
-    };
-  }
-
-  document.getElementById('musicPrevBtn')?.addEventListener('click', prevMusicTrack);
-  getPlayPauseBtnEl()?.addEventListener('click', () => { playSound(SOUNDS.buttons); toggleMusicPlayback(true); });
-  document.getElementById('musicNextBtn')?.addEventListener('click', nextMusicTrack);
-
-  window.setTheme = (theme) => {
-    const darkBtn = document.getElementById('themeDarkBtn');
-    const lightBtn = document.getElementById('themeLightBtn');
-    if (theme === 'light') {
-      document.body.classList.add('light-theme');
-      darkBtn?.classList.remove('active'); lightBtn?.classList.add('active');
-      localStorage.setItem('burger_theme', 'light');
-    } else {
-      document.body.classList.remove('light-theme');
-      lightBtn?.classList.remove('active'); darkBtn?.classList.add('active');
-      localStorage.setItem('burger_theme', 'dark');
-    }
-  };
-  window.setTheme(localStorage.getItem('burger_theme') || 'dark');
-
   document.getElementById('hardResetBtn')?.addEventListener('click', () => {
     if (!confirm('⚠️ WARNING: Reset all data, settings, screen and show welcome screen?')) return;
     stopAllStationAudio();
     stopMusicPlayback();
 
     const modes = ['sandbox', 'casual', 'turbo'];
-    const modeKeys = ['saved_burger_stack', 'burger_money', 'burger_ingredient_stock', 'burger_dirty_stock', 'burger_grill_slots', 'burger_board_slots', 'burger_sink_slots', 'current_active_order', 'time_until_next_order', 'burger_daily_quests', 'burger_upgrades', 'burger_critic_modifier', 'burger_critic_cooldown'];
+    const modeKeys = [
+      'saved_burger_stack',
+      'burger_money',
+      'burger_ingredient_stock',
+      'burger_dirty_stock',
+      'burger_glowing_stock',
+      'burger_grill_slots',
+      'burger_board_slots',
+      'burger_sink_slots',
+      'burger_active_minigame',
+      'current_active_order',
+      'time_until_next_order',
+      'burger_daily_quests',
+      'burger_upgrades',
+      'burger_critic_modifier',
+      'burger_critic_cooldown'
+    ];
     modes.forEach(m => modeKeys.forEach(k => localStorage.removeItem(`${k}_${m}`)));
-    ['burger_game_mode', 'burger_mode_speeds', 'burger_current_screen', 'has_seen_welcome', 'burgerMakerTutorialCompleted', 'pinned_burger', 'burger_sfx_volume', 'burger_music_volume', 'burger_music_track_index', 'burger_music_playing', 'burger_music_position', 'unlocked_achievements', 'seen_achievements_badge'].forEach(k => localStorage.removeItem(k));
+    [
+      'burger_game_mode',
+      'burger_mode_speeds',
+      'burger_current_screen',
+      'burger_minigames_disabled',
+      'has_seen_welcome',
+      'burgerMakerTutorialCompleted',
+      'pinned_burger',
+      'burger_sfx_volume',
+      'burger_music_volume',
+      'burger_music_track_index',
+      'burger_music_playing',
+      'burger_music_position',
+      'unlocked_achievements',
+      'seen_achievements_badge'
+    ].forEach(k => localStorage.removeItem(k));
 
+    clearActiveMinigameState();
+    setMinigamesDisabled(false);
     state.unlockedAchievements = {};
     state.pinnedBurger = null;
     state.currentActiveOrder = null;
@@ -987,13 +758,19 @@ export function initModalsAndSettings() {
       if (el) el.value = '';
     });
 
-    renderInventoryModal(); renderShopModal(); renderRecipesModal(0); updateAchievementsBadge();
-    if (sfxRange) sfxRange.value = 50; if (sfxVal) sfxVal.innerText = '50%';
-    if (musicRange) musicRange.value = 5; if (musicVal) musicVal.innerText = '5%';
+    const sfxRange = document.getElementById('sfxVolumeRange') || document.getElementById('volumeRange');
+    const sfxVal = document.getElementById('sfxVolumeVal') || document.getElementById('volumeVal');
+    const musicRange = document.getElementById('musicVolumeRange');
+    const musicVal = document.getElementById('musicVolumeVal');
+    if (sfxRange) sfxRange.value = 50;
+    if (sfxVal) sfxVal.innerText = '50%';
+    if (musicRange) musicRange.value = 5;
+    if (musicVal) musicVal.innerText = '5%';
 
+    renderInventoryModal(); renderShopModal(); renderRecipesModal(0); updateAchievementsBadge();
     settingsModal?.classList.remove('open');
     document.body.classList.remove('modal-open');
-    applyGameMode('casual');
+    loadModeData();
     switchScreen('assembly', true);
     stopAllStationAudio();
     updatePinnedWidget();
@@ -1072,3 +849,6 @@ export function getActiveTutorialTarget() {
 registerHook('updateShopBalanceHeader', updateShopBalanceHeader);
 registerHook('trackQuestProgress', trackQuestProgress);
 registerHook('checkSpecialCombos', checkSpecialCombos);
+```[cite: 55]
+
+Напиши, если нужно обновить `main.js` (вызвав в нём `initAppControllers()`), или если переходим к исправлению `index.html` и `style.css`[cite: 50, 51, 57].
