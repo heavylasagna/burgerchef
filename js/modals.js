@@ -86,6 +86,12 @@ let pinnedFadeTimer = null;
 let currentTutorialStep = 0;
 let mobileTutorialInitialScreen = null;
 
+export function resetModalsUiState() {
+  activeInventoryTab = 'all';
+  activeShopTab = 'all';
+  activeRecipeCategory = 'all';
+}
+
 function normalizeSingleUpgradesTabInContainer(containerSelector, switchFnName, activeTabRef) {
   const tabsContainer = document.querySelector(containerSelector);
   if (!tabsContainer) return;
@@ -967,7 +973,7 @@ export function initModalsAndSettings() {
     setCurrentTrackIndex(0);
     setSavedMusicPosition(0);
     setPendingSeekTime(null);
-    activeInventoryTab = activeShopTab = activeRecipeCategory = 'all';
+    resetModalsUiState();
     resetAssemblyUiState();
 
     ['inventorySearchInput', 'shopSearchInput', 'recipesSearchInput'].forEach(id => {
