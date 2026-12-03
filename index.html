@@ -4,473 +4,314 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Burger Maker</title>
+  
+  <link rel="icon" type="image/png" href="images/icon.png">
   <link rel="stylesheet" href="style.css">
-  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 </head>
-<body data-screen="assembly">
-  <div id="toastContainer" class="toast-container"></div>
+<body>
+
+  <div class="mobile-top-bar">
+    <button class="toggle-ui-btn" id="toggleUiBtn">👁️</button>
+  </div>
+
+  <!-- Кнопки переключения экранов (Сборка / Гриль / Доска / Раковина) -->
+  <div class="screen-switcher" id="screenSwitcher">
+    <button class="btn-action active" id="switchToAssemblyBtn" title="Assembly">🍔</button>
+    <button class="btn-action" id="switchToGrillBtn" title="Grill">🔥</button>
+    <button class="btn-action" id="switchToBoardBtn" title="Cutting Board">🔪</button>
+    <button class="btn-action" id="switchToSinkBtn" title="Sink">🚿</button>
+  </div>
+
+  <div class="toast-container" id="toastContainer"></div>
+
+  <!-- Кошелёк -->
+  <div class="wallet-widget" id="walletWidget">
+    <span id="walletBadge">$100.00</span>
+  </div>
+
+  <!-- Контейнер всплывающих денег -->
   <div id="moneyPopupContainer" class="money-popup-container"></div>
 
-  <header class="top-hud" id="topHud">
-    <div class="hud-left-group">
-      <div class="wallet-widget positive" id="walletWidget">
-        <span class="wallet-icon">💵</span>
-        <span class="wallet-currency">$</span>
-        <span id="moneyValue">100.00</span>
-      </div>
-
-      <div class="pinned-recipe-widget" id="pinnedRecipeWidget">
-        <div class="pinned-ingredients-container" id="pinnedIngredientsContainer"></div>
-        <button type="button" id="unpinBtn" class="unpin-btn" title="Unpin recipe">✕</button>
-      </div>
+  <!-- Закреплённый рецепт -->
+  <div class="pinned-recipe-widget" id="pinnedRecipeWidget">
+    <div class="pinned-recipe-title" id="pinnedRecipeTitleText"></div>
+    <div class="pinned-header">
+      <button class="unpin-btn" id="unpinBtn">✕</button>
     </div>
+    <div class="pinned-ingredients" id="pinnedIngredientsContainer"></div>
+  </div>
 
-    <div class="top-order-widget hidden" id="topOrderWidget">
-      <div class="order-widget-main">
-        <span class="order-badge">📋 ORDER</span>
-        <span class="order-name" id="topOrderName">No active order</span>
-        <span class="critic-modifier-badge" id="criticModifierBadge" style="display:none;"></span>
-      </div>
-      <span class="order-timer" id="topOrderTimer">--:--</span>
-    </div>
+  <div class="critic-modifier-badge hidden" id="criticModifierBadge"></div>
+  <div class="top-order-widget" id="topOrderWidget">
+    <span id="orderStatusText">Next order in: 05:00</span>
+  </div>
 
-    <div class="hud-right-group">
-      <button type="button" class="hud-icon-btn" id="toggleUiBtn" title="Toggle UI">👁️</button>
-    </div>
-  </header>
+  <!-- Плавающая кнопка подачи заказа -->
+  <button class="btn-floating-serve" id="serveFloatingBtn">Serve</button>
+  <!-- Плавающая кнопка возврата в инвентарь на станциях -->
+  <button class="btn-floating-serve" id="putAwayFloatingBtn" style="display: none;">Put away</button>
 
-  <main class="app-shell" id="appShell">
-    <!-- ASSEMBLY SCREEN -->
-    <section class="station-screen active" data-screen="assembly" id="assemblyScreen">
-      <aside class="side-panel left-panel" id="leftPanel">
-        <div class="panel-header">
-          <h3>🍔 Burger Layers</h3>
-          <button type="button" class="btn-mini-danger" id="clearBurgerBtn" title="Clear Burger">🗑️ Clear</button>
-        </div>
-        <div class="mini-order-strip" id="miniOrderStrip">
-          <span id="miniOrderName">No active order</span>
-          <span id="miniOrderTimer">--:--</span>
-        </div>
-        <div class="burger-layers-list" id="burgerLayersList"></div>
-      </aside>
-
-      <div class="center-stage" id="centerStage">
-        <div class="station-switcher-bar" id="stationSwitcherBar">
-          <button type="button" class="station-switch-btn" id="switchToGrillBtn">🔥 Grill</button>
-          <button type="button" class="station-switch-btn" id="switchToBoardBtn">🔪 Board</button>
-          <button type="button" class="station-switch-btn" id="switchToSinkBtn">🚿 Sink</button>
-        </div>
-
-        <div class="burger-plate-area">
-          <div class="burger-stack" id="burgerStack"></div>
-          <div class="burger-plate"></div>
-        </div>
-
-        <div class="stage-actions-row">
-          <button type="button" class="stage-action-btn eat-btn" id="eatBurgerBtn">😋 Eat</button>
-          <button type="button" class="stage-action-btn squeeze-btn" id="squeezeBurgerBtn">✊ Squeeze</button>
-          <button type="button" class="stage-action-btn serve-btn" id="serveBtn" style="display:none;">🍽️ Serve</button>
-        </div>
-      </div>
-
-      <aside class="side-panel right-panel" id="rightPanel">
-        <div class="panel-header">
-          <h3>🥬 Ingredients</h3>
-        </div>
-        <div class="ingredients-grid" id="ingredientsGrid"></div>
-        <div class="sauces-section">
-          <div class="sauces-title">🫙 Sauces</div>
-          <div class="sauces-bar" id="saucesBar"></div>
-        </div>
-      </aside>
-    </section>
-
-    <!-- GRILL SCREEN -->
-    <section class="station-screen" data-screen="grill" id="grillScreen">
-      <aside class="side-panel left-panel">
-        <div class="panel-header">
-          <h3>✅ Cooked Stock</h3>
-          <button type="button" class="btn-mini-secondary" data-back-to-assembly>↩ Assembly</button>
-        </div>
-        <div class="station-stock-list" id="grillCookedList"></div>
-      </aside>
-
-      <div class="center-stage grill-stage" id="grillStage">
-        <div class="station-top-bar">
-          <h2>🔥 Grill Station</h2>
-          <button type="button" class="btn-mini-secondary" data-back-to-assembly>Back to Assembly</button>
-        </div>
-        <div class="station-slots-grid grill-slots-grid" id="grillSlotsGrid"></div>
-      </div>
-
-      <aside class="side-panel right-panel">
-        <div class="panel-header">
-          <h3>🥩 Raw Grillables</h3>
-        </div>
-        <div class="station-source-list" id="grillIngredientsList"></div>
-      </aside>
-    </section>
-
-    <!-- BOARD SCREEN -->
-    <section class="station-screen" data-screen="board" id="boardScreen">
-      <aside class="side-panel left-panel">
-        <div class="panel-header">
-          <h3>🥗 Sliced Stock</h3>
-          <button type="button" class="btn-mini-secondary" data-back-to-assembly>↩ Assembly</button>
-        </div>
-        <div class="station-stock-list" id="boardSlicedList"></div>
-      </aside>
-
-      <div class="center-stage board-stage" id="boardStage">
-        <div class="station-top-bar">
-          <h2>🔪 Cutting Board</h2>
-          <button type="button" class="btn-mini-secondary" data-back-to-assembly>Back to Assembly</button>
-        </div>
-        <div class="station-slots-grid board-slots-grid" id="boardSlotsGrid"></div>
-      </div>
-
-      <aside class="side-panel right-panel">
-        <div class="panel-header">
-          <h3>🥕 Uncut Produce</h3>
-        </div>
-        <div class="station-source-list" id="boardUncutList"></div>
-      </aside>
-    </section>
-
-    <!-- SINK SCREEN -->
-    <section class="station-screen" data-screen="sink" id="sinkScreen">
-      <aside class="side-panel left-panel">
-        <div class="panel-header">
-          <h3>✨ Clean Stock</h3>
-          <button type="button" class="btn-mini-secondary" data-back-to-assembly>↩ Assembly</button>
-        </div>
-        <div class="station-stock-list" id="sinkWashedList"></div>
-      </aside>
-
-      <div class="center-stage sink-stage" id="sinkStage">
-        <div class="station-top-bar">
-          <h2>🚿 Washing Sink</h2>
-          <button type="button" class="btn-mini-secondary" data-back-to-assembly>Back to Assembly</button>
-        </div>
-        <div class="station-slots-grid sink-slots-grid" id="sinkSlotsGrid"></div>
-      </div>
-
-      <aside class="side-panel right-panel">
-        <div class="panel-header">
-          <h3>🧼 Dirty Produce</h3>
-        </div>
-        <div class="station-source-list" id="sinkUnwashedList"></div>
-      </aside>
-    </section>
-  </main>
-
-  <nav class="bottom-panel" id="bottomPanel" aria-label="Main Navigation">
-    <button type="button" class="nav-btn" id="openRecipesBtn">📖 Recipes</button>
-    <button type="button" class="nav-btn" id="openShopBtn">🛒 Shop</button>
-    <button type="button" class="nav-btn" id="openInventoryBtn">🎒 Backpack</button>
-    <button type="button" class="nav-btn" id="openQuestsBtn">
-      📜 Quests
-      <span class="notify-dot" id="questsBadge" style="display:none;"></span>
-    </button>
-    <button type="button" class="nav-btn" id="openAchievementsBtn">
-      🏆 Achievements
-      <span class="notify-dot" id="achievementsBadge" style="display:none;"></span>
-    </button>
-    <button type="button" class="nav-btn" id="downloadPngBtn">🖼️ PNG</button>
-    <button type="button" class="nav-btn" id="openSettingsBtn">⚙️ Settings</button>
-  </nav>
-
-  <!-- RECIPES MODAL -->
+  <!-- Модальные окна -->
   <div class="modal-overlay" id="recipesModal">
-    <div class="modal-content">
+    <div class="modal-content wide">
       <div class="modal-header">
-        <h3>📖 Burger Recipes</h3>
-        <button type="button" class="modal-close-btn" id="closeRecipesModal">✕</button>
+        <h3>Burger Recipes</h3>
+        <button class="close-modal" id="closeRecipesModal">✕</button>
       </div>
       <div class="modal-body" id="recipesModalBody"></div>
     </div>
   </div>
 
-  <!-- SHOP MODAL -->
   <div class="modal-overlay" id="shopModal">
-    <div class="modal-content">
+    <div class="modal-content wide">
       <div class="modal-header">
-        <h3>🛒 Shop</h3>
-        <button type="button" class="modal-close-btn" id="closeShopModal">✕</button>
-      </div>
-      <div class="modal-body" id="shopModalBody">
-        <div class="recipe-tabs" id="shopTabs">
-          <button type="button" class="recipe-tab active" data-tab="all" onclick="window.switchShopTab('all')">All</button>
-          <button type="button" class="recipe-tab" data-tab="buns" onclick="window.switchShopTab('buns')">Buns</button>
-          <button type="button" class="recipe-tab" data-tab="meats" onclick="window.switchShopTab('meats')">Meats</button>
-          <button type="button" class="recipe-tab" data-tab="veggies" onclick="window.switchShopTab('veggies')">Produce</button>
-          <button type="button" class="recipe-tab" data-tab="sauces" onclick="window.switchShopTab('sauces')">Sauces</button>
+        <h3>Shop</h3>
+        <div class="shop-header-right-group" style="display: flex; align-items: center; gap: 10px; position: relative; z-index: 999999;">
+          <button class="btn-buy-all-shop" id="shopBuyAllBtn" disabled style="position: relative; z-index: 1000000; pointer-events: auto; cursor: pointer;" onclick="window.buyAllSelectedShopItems()">Buy All ($0.00)</button>
+          <button class="close-modal modal-close" id="closeShopModal">✕</button>
         </div>
       </div>
-      <div class="modal-footer">
-        <button type="button" class="btn-primary-action" id="shopBuyAllBtn" onclick="window.buyAllSelectedShopItems()" disabled>Buy All ($0.00)</button>
+      <div class="recipe-tabs" id="shopTabs">
+        <div class="recipe-tab active" onclick="switchShopTab('all')">All</div>
+        <div class="recipe-tab" onclick="switchShopTab('bread')">Bread</div>
+        <div class="recipe-tab" onclick="switchShopTab('patty')">Patty</div>
+        <div class="recipe-tab" onclick="switchShopTab('vegetables')">Vegetables</div>
+        <div class="recipe-tab" onclick="switchShopTab('protein')">Protein</div>
+        <div class="recipe-tab" onclick="switchShopTab('sauce')">Sauce</div>
+        <div class="recipe-tab" onclick="switchShopTab('upgrades')">Upgrades</div>
       </div>
+      <div class="modal-body" id="shopModalBody"></div>
     </div>
   </div>
 
-  <!-- INVENTORY MODAL -->
   <div class="modal-overlay" id="inventoryModal">
-    <div class="modal-content">
+    <div class="modal-content wide">
       <div class="modal-header">
-        <h3>🎒 Backpack</h3>
-        <button type="button" class="modal-close-btn" id="closeInventoryModal">✕</button>
+        <h3>Backpack</h3>
+        <button class="close-modal" id="closeInventoryModal">✕</button>
       </div>
-      <div class="modal-body" id="inventoryModalBody">
-        <div class="recipe-tabs" id="inventoryTabs">
-          <button type="button" class="recipe-tab active" data-tab="all" onclick="window.switchInventoryTab('all')">All</button>
-          <button type="button" class="recipe-tab" data-tab="buns" onclick="window.switchInventoryTab('buns')">Buns</button>
-          <button type="button" class="recipe-tab" data-tab="meats" onclick="window.switchInventoryTab('meats')">Meats</button>
-          <button type="button" class="recipe-tab" data-tab="veggies" onclick="window.switchInventoryTab('veggies')">Produce</button>
-          <button type="button" class="recipe-tab" data-tab="sauces" onclick="window.switchInventoryTab('sauces')">Sauces</button>
-        </div>
+      <div class="recipe-tabs" id="inventoryTabs">
+        <div class="recipe-tab active" onclick="switchInventoryTab('all')">All</div>
+        <div class="recipe-tab" onclick="switchInventoryTab('bread')">Bread</div>
+        <div class="recipe-tab" onclick="switchInventoryTab('patty')">Patty</div>
+        <div class="recipe-tab" onclick="switchInventoryTab('vegetables')">Vegetables</div>
+        <div class="recipe-tab" onclick="switchInventoryTab('protein')">Protein</div>
+        <div class="recipe-tab" onclick="switchInventoryTab('sauce')">Sauce</div>
+        <div class="recipe-tab" onclick="switchInventoryTab('upgrades')">Upgrades</div>
       </div>
+      <div class="modal-body" id="inventoryModalBody"></div>
     </div>
   </div>
 
-  <!-- QUESTS MODAL -->
-  <div class="modal-overlay" id="questsModal">
-    <div class="modal-content">
-      <div class="modal-header">
-        <h3>📜 Daily Quests <span class="quests-timer-badge" id="questsResetTimer">00:00:00</span></h3>
-        <button type="button" class="modal-close-btn" id="closeQuestsModal">✕</button>
-      </div>
-      <div class="modal-body" id="questsListBody"></div>
-    </div>
-  </div>
-
-  <!-- ACHIEVEMENTS MODAL -->
   <div class="modal-overlay" id="achievementsModal">
     <div class="modal-content">
       <div class="modal-header">
-        <h3>🏆 Secret Achievements</h3>
-        <button type="button" class="modal-close-btn" id="closeAchievementsModal">✕</button>
+        <h3>Achievements</h3>
+        <button class="close-modal" id="closeAchievementsModal">✕</button>
       </div>
       <div class="modal-body" id="achievementsList"></div>
     </div>
   </div>
 
-  <!-- SETTINGS MODAL -->
+  <div class="modal-overlay" id="questsModal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3>Daily Quests</h3>
+        <button class="close-modal" id="closeQuestsModal">✕</button>
+      </div>
+      <div class="quests-timer-bar" id="questsTimerBar">
+        Resets at 00:00 (GMT+5) in: <span id="questsResetTimer">--:--:--</span>
+      </div>
+      <div class="modal-body" id="questsListBody"></div>
+    </div>
+  </div>
+
   <div class="modal-overlay" id="settingsModal">
-    <div class="modal-content settings-modal-content">
+    <div class="modal-content">
       <div class="modal-header">
-        <h3>⚙️ Settings</h3>
-        <button type="button" class="modal-close-btn" id="closeSettingsModal">✕</button>
+        <h3>Settings</h3>
+        <button class="close-modal" id="closeSettingsModal">✕</button>
       </div>
-      <div class="modal-body settings-body">
-        <div class="settings-section">
-          <h4>🎮 Game Mode</h4>
-          <div class="mode-buttons-row">
-            <button type="button" class="mode-btn" id="modeSandboxBtn">Sandbox</button>
-            <button type="button" class="mode-btn" id="modeCasualBtn">Casual</button>
-            <button type="button" class="mode-btn" id="modeTurboBtn">Turbo</button>
-          </div>
-        </div>
+      <div class="modal-body" id="settingsModalBody">
 
-        <div class="settings-section">
-          <h4>⏱️ Order Pace</h4>
-          <div class="speed-buttons-grid" id="speedButtonsGrid">
-            <button type="button" class="speed-btn" data-speed="no-orders">No Orders</button>
-            <button type="button" class="speed-btn" data-speed="slow">Slow</button>
-            <button type="button" class="speed-btn" data-speed="medium">Medium</button>
-            <button type="button" class="speed-btn" data-speed="fast">Fast</button>
-          </div>
-        </div>
+        <div class="settings-group sound-container" id="soundSettingsGroup">
+          <label class="sound-group-title">Sound</label>
 
-        <div class="settings-section">
-          <h4>🎨 Theme & Mini-Games</h4>
-          <div class="settings-row">
-            <div class="theme-buttons-row">
-              <button type="button" class="theme-btn" id="themeDarkBtn" onclick="window.setTheme('dark')">🌙 Dark</button>
-              <button type="button" class="theme-btn" id="themeLightBtn" onclick="window.setTheme('light')">☀️ Light</button>
-            </div>
-            <button type="button" class="toggle-pill-btn" id="toggleMinigamesBtn">On (Enabled)</button>
+          <div class="sound-subitem">
+            <label>SFX volume: <span id="volumeVal">50%</span></label>
+            <input type="range" id="volumeRange" min="0" max="100" value="50">
           </div>
-        </div>
 
-        <div class="settings-section">
-          <h4>🔊 Audio & Music</h4>
-          <div class="slider-row">
-            <label for="sfxVolumeRange">SFX Volume</label>
-            <input type="range" id="sfxVolumeRange" min="0" max="100" value="50">
-            <span id="sfxVolumeVal">50%</span>
-          </div>
-          <div class="slider-row">
-            <label for="musicVolumeRange">Music Volume</label>
+          <div class="sound-subitem">
+            <label>Music volume: <span id="musicVolumeVal">5%</span></label>
             <input type="range" id="musicVolumeRange" min="0" max="100" value="5">
-            <span id="musicVolumeVal">5%</span>
           </div>
-          <div class="music-player-bar">
-            <span class="music-track-title" id="musicTrackTitle">Lo-Fi Burger Lounge</span>
+
+          <div class="music-player-box" id="musicPlayerBox">
+            <label class="music-player-label">Music player</label>
+            <div class="music-track-title" id="musicTrackDisplay">–</div>
             <div class="music-player-controls">
-              <button type="button" class="music-ctrl-btn" id="musicPrevBtn" title="Previous Track">⏮</button>
-              <button type="button" class="music-ctrl-btn" id="musicPlayPauseBtn" title="Play / Pause">▶</button>
-              <button type="button" class="music-ctrl-btn" id="musicNextBtn" title="Next Track">⏭</button>
+              <button type="button" class="btn-action" id="musicPrevBtn" title="Previous track">⏮</button>
+              <button type="button" class="btn-action" id="musicPlayPauseBtn" title="Play / Pause">⏸</button>
+              <button type="button" class="btn-action" id="musicNextBtn" title="Next track">⏭</button>
             </div>
           </div>
         </div>
 
-        <div class="settings-section danger-section" id="tutorialFinalSection">
-          <h4>⚠️ Tutorial & Danger Zone</h4>
-          <div class="danger-buttons-row">
-            <button type="button" class="btn-secondary-action" id="openTutorialFromSettingsBtn">📘 Start Tutorial</button>
-            <button type="button" class="btn-warning-action" id="resetAchievementsBtn">Reset Achievements</button>
-            <button type="button" class="btn-danger-action" id="hardResetBtn">Hard Reset All</button>
+        <div class="settings-group">
+          <label>Theme</label>
+          <div class="settings-row">
+            <button id="themeDarkBtn" class="active" onclick="setTheme('dark')">Dark</button>
+            <button id="themeLightBtn" onclick="setTheme('light')">Light</button>
           </div>
         </div>
+
+        <div class="settings-group">
+          <label>Game Mode</label>
+          <div class="settings-row" id="gameModeButtonsRow">
+            <button id="modeSandboxBtn" data-mode="sandbox">Sandbox</button>
+            <button id="modeCasualBtn" class="active" data-mode="casual">Casual</button>
+            <button id="modeTurboBtn" data-mode="turbo">Turbo</button>
+          </div>
+        </div>
+
+        <div class="settings-group" id="speedGroupContainer">
+          <label>Order frequency</label>
+          <div class="speed-grid" id="speedButtonsGrid">
+            <button class="speed-btn" data-speed="turbo">Turbo</button>
+            <button class="speed-btn" data-speed="super-fast">Super fast</button>
+            <button class="speed-btn" data-speed="fast">Fast</button>
+            <button class="speed-btn" data-speed="medium">Medium</button>
+            <button class="speed-btn" data-speed="slow">Slow</button>
+            <button class="speed-btn" data-speed="super-slow">Super slow</button>
+            <button class="speed-btn active" data-speed="no-orders" style="grid-column: span 2;">No orders</button>
+          </div>
+        </div>
+
+        <div id="tutorialFinalSection" style="display: flex; flex-direction: column; gap: 6px;">
+          <button class="btn-action" id="openTutorialFromSettingsBtn" style="width: 100%;">See the tutorial</button>
+
+          <div class="settings-group" style="background: transparent; border-color: rgba(211,47,47,0.3); margin-top: 0;">
+            <label style="color: #d32f2f;">Danger Zone</label>
+            <div style="display: flex; flex-direction: column; gap: 6px;">
+              <button class="btn-outline-danger" id="resetAchievementsBtn">Reset Achievements</button>
+              <button class="btn-outline-danger" id="hardResetBtn">Reset Data</button>
+            </div>
+          </div>
+        </div>
+
       </div>
     </div>
   </div>
 
-  <!-- WELCOME MODAL -->
-  <div class="modal-overlay" id="welcomeModal">
-    <div class="modal-content welcome-modal-content">
+  <div class="modal-overlay" id="customerTraitsModal">
+    <div class="modal-content" style="height: auto; max-height: 80vh; max-width: 420px;">
       <div class="modal-header">
-        <h3>🍔 Welcome to Burger Maker!</h3>
+        <h3 id="customerTraitsModalTitle">Customer Traits</h3>
+        <button class="close-modal" id="closeCustomerTraitsModal">✕</button>
       </div>
-      <div class="modal-body">
-        <p>Cook patties, chop fresh produce, wash ingredients, and serve customer orders. Would you like a quick interactive tour?</p>
-      </div>
-      <div class="modal-footer welcome-footer">
-        <button type="button" class="btn-secondary-action" id="welcomeNoBtn">Skip Tour</button>
-        <button type="button" class="btn-primary-action" id="welcomeYesBtn">Start Tour</button>
+      <div class="modal-body" id="customerTraitsModalBody" style="max-height: 60vh;"></div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="welcomeModal">
+    <div class="modal-content tutorial-welcome-modal" style="height: auto; max-width: 400px; text-align: center; padding: 24px;">
+      <h3 style="margin-bottom: 12px; color: var(--accent-color);">Welcome to Burger Maker!</h3>
+      <p style="font-size: 0.85rem; line-height: 1.5; margin-bottom: 20px; opacity: 0.9;">
+        It's a simple game about making burgers. Buy ingredients, wash, cut and cook them, assemble orders or create your own masterpiece!<br><br><b>Would you like to see a tutorial?</b>
+      </p>
+      <div style="display: flex; gap: 10px; justify-content: center;">
+        <button class="btn-action" id="welcomeNoBtn" style="flex: 1; background: var(--item-bg);">No</button>
+        <button class="btn-action btn-buy" id="welcomeYesBtn" style="flex: 1;">Yes</button>
       </div>
     </div>
   </div>
 
-  <!-- TUTORIAL OVERLAY -->
-  <div class="tutorial-overlay" id="tutorialOverlay">
+  <div class="tutorial-overlay" id="tutorialOverlay" ontouchmove="event.preventDefault()">
     <div class="tutorial-spotlight" id="tutorialSpotlight"></div>
     <div class="tutorial-tooltip" id="tutorialTooltip">
-      <div class="tutorial-top">
-        <h4 id="tutorialTitle">Tutorial</h4>
-        <span id="tutorialStepIndicator">1 / 15</span>
-      </div>
-      <p id="tutorialText"></p>
-      <div class="tutorial-actions">
-        <button type="button" class="btn-mini-secondary" id="tutorialSkipBtn">Skip</button>
-        <div class="tutorial-nav-group">
-          <button type="button" class="btn-mini-secondary" id="tutorialPrevBtn">Prev</button>
-          <button type="button" class="btn-primary-action btn-sm" id="tutorialNextBtn">Next</button>
+      <h4 id="tutorialTitle" style="color: var(--accent-color); margin-bottom: 6px; font-size: 0.9rem;"></h4>
+      <p id="tutorialText" style="font-size: 0.8rem; margin-bottom: 12px; line-height: 1.4;"></p>
+      <div style="display: flex; justify-content: space-between; align-items: center;">
+        <span id="tutorialStepIndicator" style="font-size: 0.7rem; opacity: 0.7;">1 / 15</span>
+        <div style="display: flex; gap: 6px; align-items: center;">
+          <button class="btn-skip-tutorial" id="tutorialSkipBtn">Skip</button>
+          <button class="btn-action" id="tutorialPrevBtn" style="padding: 4px 10px; font-size: 0.75rem; height: 28px;">Back</button>
+          <button class="btn-action btn-buy" id="tutorialNextBtn" style="padding: 4px 12px; font-size: 0.75rem; height: 28px;">Next</button>
         </div>
       </div>
     </div>
   </div>
 
-  <script type="module">
-    import {
-      state,
-      loadModeData,
-      updateMoneyDisplay,
-      updateMoneyPopupPosition,
-      showToast
-    } from './state.js';
-    import {
-      currentTrackIndex,
-      isMusicPlaying,
-      savedMusicPosition,
-      loadMusicTrack,
-      positionMusicToast
-    } from './audio.js';
-    import {
-      initGrillStructure,
-      renderGrill,
-      initBoardStructure,
-      renderBoard,
-      initSinkStructure,
-      renderSink,
-      updateGrillLogic,
-      updateBoardLogic,
-      updateSinkLogic
-    } from './stations.js';
-    import {
-      switchScreen,
-      renderIngredientsMenu,
-      renderSauces,
-      updateBurgerDisplay,
-      updateActionButtonsVisibility,
-      positionServeButtonOnMobile
-    } from './assembly.js';
-    import {
-      loadCriticModifierState,
-      updateCriticModifierBadge,
-      updateOrderWidgetsText,
-      startIndecisiveDiceLoop,
-      updateOrdersTimer,
-      formatTime
-    } from './orders.js';
-    import {
-      updatePinnedWidget,
-      updateAchievementsBadge,
-      updateQuestsBadge,
-      updateQuestsResetTimer,
-      showWelcomeModalIfNeeded,
-      positionTutorialElements,
-      getActiveTutorialTarget
-    } from './modals.js';
-    import { initAppControllers } from './main.js';
+  <div class="app-container">
+    <div class="center-stage" id="centerStage">
+      <div class="limit-warning" id="limitWarning">Max 30 ingredients!</div>
+      <div class="burger-wrapper">
+        <div class="burger-stack" id="burgerStack"></div>
+      </div>
+    </div>
 
-    loadModeData();
-    loadCriticModifierState();
-    initAppControllers();
+    <!-- Экран гриля -->
+    <div class="center-stage grill-stage" id="grillStage" style="display: none;">
+      <div class="grill-cooking-area" id="grillCookingArea"></div>
+    </div>
 
-    updateMoneyDisplay();
-    updatePinnedWidget();
-    updateAchievementsBadge();
-    updateQuestsBadge();
-    updateQuestsResetTimer();
-    updateCriticModifierBadge();
+    <!-- Экран разделочной доски -->
+    <div class="center-stage grill-stage" id="boardStage" style="display: none;">
+      <div class="board-cooking-area" id="boardCookingArea"></div>
+    </div>
 
-    if (state.currentActiveOrder) {
-      updateOrderWidgetsText(
-        state.currentActiveOrder.name,
-        state.currentGameMode === 'turbo' ? formatTime(state.currentTurboTimeLeft) : '--:--'
-      );
-      startIndecisiveDiceLoop();
-    }
+    <!-- Экран раковины -->
+    <div class="center-stage grill-stage" id="sinkStage" style="display: none;">
+      <div class="sink-cooking-area" id="sinkCookingArea"></div>
+    </div>
 
-    initGrillStructure();
-    initBoardStructure();
-    initSinkStructure();
-    switchScreen(state.currentScreen || 'assembly', true);
-    renderIngredientsMenu();
-    renderSauces();
-    updateBurgerDisplay(false);
-    updateActionButtonsVisibility();
+    <div class="panel left-panel" id="leftPanel">
+      <div class="panel-title" id="layersTitle">Layers (0/30)</div>
+      <div class="layers-list" id="layersList"></div>
+    </div>
 
-    loadMusicTrack(currentTrackIndex, isMusicPlaying, false, savedMusicPosition);
-    showWelcomeModalIfNeeded();
+    <div class="panel right-panel" id="rightPanel">
+      <div class="panel-title" id="ingredientsTitle">Ingredients</div>
+      <div class="ingredients-menu" id="ingredientsMenu"></div>
+    </div>
 
-    let lastLoopTs = performance.now();
-    setInterval(() => {
-      const now = performance.now();
-      const dtSec = Math.min(1, Math.max(0.01, (now - lastLoopTs) / 1000));
-      lastLoopTs = now;
+    <div class="sauces-group mobile-sauces" id="mobileSaucesGroup"></div>
 
-      updateGrillLogic();
-      updateBoardLogic();
-      updateSinkLogic();
-      updateOrdersTimer(dtSec);
-      updateQuestsResetTimer();
-    }, 100);
+    <div class="bottom-panel" id="bottomPanel">
+      <div class="sauces-group desktop-sauces" id="desktopSaucesGroup"></div>
+      
+      <div class="actions-wrapper">
+        <div class="action-box">
+          <button class="btn-action btn-recipes" id="openRecipesBtn">📋</button>
+          <button class="btn-action btn-shop" id="openShopBtn">🏬</button>
+          <button class="btn-action btn-inventory" id="openInventoryBtn">🎒</button>
+          <button class="btn-action btn-achievements" id="openAchievementsBtn" style="position: relative;">
+            🏆<span class="notification-badge" id="achievementsBadge" style="display: none;"></span>
+          </button>
+          <button class="btn-action btn-quests" id="openQuestsBtn" style="position: relative;">
+            🎯<span class="notification-badge" id="questsBadge" style="display: none;"></span>
+          </button>
+        </div>
 
-    window.addEventListener('resize', () => {
-      updateMoneyPopupPosition();
-      positionMusicToast();
-      positionServeButtonOnMobile();
-      const tutTarget = getActiveTutorialTarget();
-      if (tutTarget) positionTutorialElements(tutTarget);
-    });
+        <div class="action-box">
+          <button class="btn-action btn-force-order" id="forceOrderBtn">🔔</button>
+          <button class="btn-action btn-skip-order" id="skipOrderBtn" style="display: none;">⏩</button>
+          <button class="btn-action btn-submit-order" id="submitOrderBtn" style="display: none;">🍽️</button>
+          <button class="btn-action btn-squeeze" id="squeezeBtn">✊</button>
+          <button class="btn-action btn-eat" id="eatBtn">🍔</button>
+          <button class="btn-action btn-reset" id="resetBtn">🗑️</button>
+        </div>
 
-    window.addEventListener('error', (event) => {
-      if (event?.message) {
-        showToast('Runtime Notice', event.message, 'warning');
-      }
-    });
-  </script>
+        <div class="action-box">
+          <button class="btn-action btn-utility" id="downloadPngBtn">💾</button>
+          <button class="btn-action btn-settings" id="openSettingsBtn">⚙️</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/main.js"></script>
 </body>
 </html>
