@@ -7,9 +7,11 @@ import {
 
 export const state = {
   currentGameMode: localStorage.getItem('burger_game_mode') || 'casual',
+  minigamesEnabled: localStorage.getItem('burger_minigames_enabled') !== 'false',
   currentBurger: [],
   ingredientStock: {},
   dirtyStock: {},
+  glowingStock: {},
   grillSlots: [],
   boardSlots: [],
   sinkSlots: [],
@@ -146,6 +148,7 @@ export function loadModeData() {
   };
 
   state.dirtyStock = JSON.parse(localStorage.getItem(getModeKey('burger_dirty_stock'))) || {};
+  state.glowingStock = JSON.parse(localStorage.getItem(getModeKey('burger_glowing_stock'))) || {};
   state.grillSlots = JSON.parse(localStorage.getItem(getModeKey('burger_grill_slots'))) || Array(3).fill(null);
   state.boardSlots = JSON.parse(localStorage.getItem(getModeKey('burger_board_slots'))) || Array(3).fill(null);
   state.sinkSlots = JSON.parse(localStorage.getItem(getModeKey('burger_sink_slots'))) || Array(3).fill(null);
@@ -161,6 +164,7 @@ export function loadModeData() {
 
 export function saveStock() { localStorage.setItem(getModeKey('burger_ingredient_stock'), JSON.stringify(state.ingredientStock)); }
 export function saveDirtyStock() { localStorage.setItem(getModeKey('burger_dirty_stock'), JSON.stringify(state.dirtyStock)); }
+export function saveGlowingStock() { localStorage.setItem(getModeKey('burger_glowing_stock'), JSON.stringify(state.glowingStock)); }
 export function saveBurgerState() { localStorage.setItem(getModeKey('saved_burger_stack'), JSON.stringify(state.currentBurger)); }
 export function saveGrillState() {
   localStorage.setItem(getModeKey('burger_grill_slots'), JSON.stringify(state.grillSlots));
@@ -230,73 +234,184 @@ export function getAssemblyAvailableStock(itemId) {
   return cookedCount + rawCount;
 }
 
+// Списывает 1 единицу продукта со склада с учётом приоритета оранжевого сияния (isGlowing)
+// и чистоты (если среди сияющих или обычных есть чистые — берём чистые сначала)
+export function consumeStockUnitWithPriority(stockId) {
+  if (state.currentGameMode === 'sandbox') {
+    const glowAvail = state.glowingStock[stockId] ?? 0;
+    if (glowAvail > 0) {
+      state.glowingStock[stockId] = glowAvail - 1;
+      saveGlowingStock();
+      return { isDirty: false, isGlowing: true, consumedStockId: stockId };
+    }
+    return { isDirty: false, isGlowing: false, consumedStockId: stockId };
+  }
+
+  const total = state.ingredientStock[stockId] ?? 0;
+  if (total <= 0) return null;
+
+  const glowCount = Math.min(total, state.glowingStock[stockId] ?? 0);
+  const dirtyCount = Math.min(total, state.dirtyStock[stockId] ?? 0);
+  const cleanCount = Math.max(0, total - dirtyCount);
+
+  state.ingredientStock[stockId] = total - 1;
+  saveStock();
+
+  if (glowCount > 0) {
+    state.glowingStock[stockId] = glowCount - 1;
+    saveGlowingStock();
+
+    // Сияющий продукт выбирается в первую очередь, даже если он грязный
+    const nonGlowCount = total - glowCount;
+    if (dirtyCount > nonGlowCount) {
+      state.dirtyStock[stockId] = Math.max(0, dirtyCount - 1);
+      saveDirtyStock();
+      return { isDirty: true, isGlowing: true, consumedStockId: stockId };
+    }
+    return { isDirty: false, isGlowing: true, consumedStockId: stockId };
+  }
+
+  if (cleanCount > 0) {
+    return { isDirty: false, isGlowing: false, consumedStockId: stockId };
+  }
+
+  state.dirtyStock[stockId] = Math.max(0, dirtyCount - 1);
+  saveDirtyStock();
+  return { isDirty: true, isGlowing: false, consumedStockId: stockId };
+}
+
 export function consumeBoardProducePreferClean(itemConfig) {
-  if (state.currentGameMode === 'sandbox') return { isDirty: false };
+  if (state.currentGameMode === 'sandbox') {
+    const cleanGlow = state.glowingStock[itemConfig.cleanUncutId] ?? 0;
+    if (cleanGlow > 0) {
+      state.glowingStock[itemConfig.cleanUncutId] = cleanGlow - 1;
+      saveGlowingStock();
+      return { isDirty: false, isGlowing: true, consumedStockId: itemConfig.cleanUncutId };
+    }
+    return { isDirty: false, isGlowing: false, consumedStockId: itemConfig.cleanUncutId };
+  }
+
+  // Приоритет №1: сияющий продукт (чистый или грязный)
+  const cleanGlow = state.glowingStock[itemConfig.cleanUncutId] ?? 0;
+  if (cleanGlow > 0 && (state.ingredientStock[itemConfig.cleanUncutId] ?? 0) > 0) {
+    return consumeStockUnitWithPriority(itemConfig.cleanUncutId);
+  }
+  if (itemConfig.dirtyUncutId) {
+    const dirtyGlow = state.glowingStock[itemConfig.dirtyUncutId] ?? 0;
+    if (dirtyGlow > 0 && (state.ingredientStock[itemConfig.dirtyUncutId] ?? 0) > 0) {
+      const res = consumeStockUnitWithPriority(itemConfig.dirtyUncutId);
+      if (res) return { ...res, isDirty: true };
+    }
+  }
+
+  // Приоритет №2: обычный чистый продукт
   const cleanCount = state.ingredientStock[itemConfig.cleanUncutId] ?? 0;
   if (cleanCount > 0) {
     state.ingredientStock[itemConfig.cleanUncutId] = cleanCount - 1;
     saveStock();
-    return { isDirty: false };
+    return { isDirty: false, isGlowing: false, consumedStockId: itemConfig.cleanUncutId };
   }
+
+  // Приоритет №3: обычный грязный продукт
   if (itemConfig.dirtyUncutId) {
     const dirtyCount = state.ingredientStock[itemConfig.dirtyUncutId] ?? 0;
     if (dirtyCount > 0) {
       state.ingredientStock[itemConfig.dirtyUncutId] = dirtyCount - 1;
       saveStock();
-      return { isDirty: true };
+      return { isDirty: true, isGlowing: false, consumedStockId: itemConfig.dirtyUncutId };
     }
   }
   return null;
 }
 
 export function consumePreparedItemPreferClean(itemId) {
-  if (state.currentGameMode === 'sandbox') return { isDirty: false };
-  const total = state.ingredientStock[itemId] ?? 0;
-  if (total <= 0) return null;
-  const dirtyCount = state.dirtyStock[itemId] ?? 0;
-  const cleanCount = Math.max(0, total - dirtyCount);
-  state.ingredientStock[itemId] = total - 1;
-  saveStock();
-  if (cleanCount > 0) return { isDirty: false };
-  state.dirtyStock[itemId] = Math.max(0, dirtyCount - 1);
-  saveDirtyStock();
-  return { isDirty: true };
+  return consumeStockUnitWithPriority(itemId);
 }
 
 export function consumeAssemblyIngredient(itemId) {
   if (state.currentGameMode === 'sandbox') {
-    return { isDirty: false, isRaw: false, rawId: null, stockKey: itemId, displayImage: null };
+    const cookedGlow = state.glowingStock[itemId] ?? 0;
+    if (cookedGlow > 0) {
+      state.glowingStock[itemId] = cookedGlow - 1;
+      saveGlowingStock();
+      return { isDirty: false, isGlowing: true, isRaw: false, rawId: null, stockKey: itemId, displayImage: null };
+    }
+    const rawId = ASSEMBLY_RAW_FALLBACK[itemId];
+    const rawGlow = rawId ? (state.glowingStock[rawId] ?? 0) : 0;
+    if (rawId && rawGlow > 0) {
+      state.glowingStock[rawId] = rawGlow - 1;
+      saveGlowingStock();
+      return { isDirty: false, isGlowing: true, isRaw: true, rawId, stockKey: rawId, displayImage: RAW_ITEM_IMAGES[rawId] || null };
+    }
+    return { isDirty: false, isGlowing: false, isRaw: false, rawId: null, stockKey: itemId, displayImage: null };
   }
+
   const cookedTotal = state.ingredientStock[itemId] ?? 0;
+  const cookedGlow = state.glowingStock[itemId] ?? 0;
+  const rawId = ASSEMBLY_RAW_FALLBACK[itemId];
+  const rawTotal = rawId ? (state.ingredientStock[rawId] ?? 0) : 0;
+  const rawGlow = rawId ? (state.glowingStock[rawId] ?? 0) : 0;
+
+  // Если среди сырых остатков есть сияющий, а среди готовых нет — берём сияющий в первую очередь
+  if (cookedGlow <= 0 && rawGlow > 0 && rawTotal > 0) {
+    const rawRes = consumeStockUnitWithPriority(rawId);
+    if (rawRes) {
+      return {
+        isDirty: rawRes.isDirty,
+        isGlowing: rawRes.isGlowing,
+        isRaw: true,
+        rawId,
+        stockKey: rawId,
+        displayImage: RAW_ITEM_IMAGES[rawId] || null
+      };
+    }
+  }
+
   if (cookedTotal > 0) {
     const consumed = consumePreparedItemPreferClean(itemId);
     if (!consumed) return null;
-    return { isDirty: consumed.isDirty, isRaw: false, rawId: null, stockKey: itemId, displayImage: null };
+    return {
+      isDirty: consumed.isDirty,
+      isGlowing: consumed.isGlowing,
+      isRaw: false,
+      rawId: null,
+      stockKey: itemId,
+      displayImage: null
+    };
   }
-  const rawId = ASSEMBLY_RAW_FALLBACK[itemId];
-  if (!rawId) return null;
-  const rawTotal = state.ingredientStock[rawId] ?? 0;
-  if (rawTotal <= 0) return null;
-  const rawDirtyCount = state.dirtyStock[rawId] ?? 0;
-  const rawCleanCount = Math.max(0, rawTotal - rawDirtyCount);
-  state.ingredientStock[rawId] = rawTotal - 1;
-  saveStock();
-  if (rawCleanCount > 0) {
-    return { isDirty: false, isRaw: true, rawId, stockKey: rawId, displayImage: RAW_ITEM_IMAGES[rawId] || null };
-  }
-  state.dirtyStock[rawId] = Math.max(0, rawDirtyCount - 1);
-  saveDirtyStock();
-  return { isDirty: true, isRaw: true, rawId, stockKey: rawId, displayImage: RAW_ITEM_IMAGES[rawId] || null };
+
+  if (!rawId || rawTotal <= 0) return null;
+  const rawConsumed = consumeStockUnitWithPriority(rawId);
+  if (!rawConsumed) return null;
+  return {
+    isDirty: rawConsumed.isDirty,
+    isGlowing: rawConsumed.isGlowing,
+    isRaw: true,
+    rawId,
+    stockKey: rawId,
+    displayImage: RAW_ITEM_IMAGES[rawId] || null
+  };
 }
 
 export function returnBurgerLayerToStock(removed) {
-  if (!removed || state.currentGameMode === 'sandbox') return;
+  if (!removed) return;
   const stockKey = removed.stockKey || (removed.isRaw && removed.rawId ? removed.rawId : removed.id);
+  if (state.currentGameMode === 'sandbox') {
+    if (removed.isGlowing) {
+      state.glowingStock[stockKey] = (state.glowingStock[stockKey] ?? 0) + 1;
+      saveGlowingStock();
+    }
+    return;
+  }
   state.ingredientStock[stockKey] = (state.ingredientStock[stockKey] ?? 0) + 1;
   saveStock();
   if (removed.isDirty) {
     state.dirtyStock[stockKey] = (state.dirtyStock[stockKey] ?? 0) + 1;
     saveDirtyStock();
+  }
+  if (removed.isGlowing) {
+    state.glowingStock[stockKey] = (state.glowingStock[stockKey] ?? 0) + 1;
+    saveGlowingStock();
   }
 }
 
