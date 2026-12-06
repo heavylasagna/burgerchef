@@ -89,18 +89,28 @@ function cleanupLoopAndListeners() {
 }
 
 function shiftStationTimersOnResume(pausedAtMs, resumeAtMs) {
-  const delta = Math.max(0, (resumeAtMs || Date.now()) - (pausedAtMs || resumeAtMs || Date.now()));
-  if (delta <= 0) return;
+  const resumeNow = resumeAtMs || Date.now();
+  const delta = typeof pausedAtMs === 'number' ? Math.max(0, resumeNow - pausedAtMs) : 0;
 
   let grillChanged = false;
   state.grillSlots.forEach(slot => {
     if (!slot) return;
-    if (typeof slot.startTime === 'number') slot.startTime += delta;
-    if (typeof slot.flipStartTime === 'number') slot.flipStartTime += delta;
-    if (typeof slot.burnStartTime === 'number') slot.burnStartTime += delta;
-    grillChanged = true;
+    if (slot.pendingBurnStartOnResume) {
+      slot.burnStartTime = resumeNow;
+      delete slot.pendingBurnStartOnResume;
+      grillChanged = true;
+      return;
+    }
+    if (delta > 0) {
+      if (typeof slot.startTime === 'number') slot.startTime += delta;
+      if (typeof slot.flipStartTime === 'number') slot.flipStartTime += delta;
+      if (typeof slot.burnStartTime === 'number') slot.burnStartTime += delta;
+      grillChanged = true;
+    }
   });
   if (grillChanged) saveGrillState();
+
+  if (delta <= 0) return;
 
   let boardChanged = false;
   state.boardSlots.forEach(slot => {
@@ -279,8 +289,10 @@ function applyMinigameOutcome(mg, success) {
         slot.state = 'ready';
         slot.isFlipped = true;
         slot.burnStartTime = Date.now();
+        slot.pendingBurnStartOnResume = true;
         slot.notified = true;
         slot.isGlowing = true;
+        slot.justFlipped = true;
         if (imgEl) {
           if (cookedSprite) imgEl.src = cookedSprite;
           imgEl.classList.remove('unwashed-filter');
@@ -290,6 +302,7 @@ function applyMinigameOutcome(mg, success) {
       } else {
         slot.state = 'charred';
         slot.isGlowing = false;
+        delete slot.pendingBurnStartOnResume;
         if (imgEl) {
           if (!keepIntermediateSprites && cfg && cfg.cookedImage) imgEl.src = cfg.cookedImage;
           imgEl.classList.remove('orange-glow-item');
