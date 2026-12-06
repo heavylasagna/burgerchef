@@ -127,15 +127,14 @@ function resolveGrillCharredSprite(config, rawId) {
   return config?.rawImage || '';
 }
 
-function buildOilBubblesHtml() {
+function buildGrillHeatWispsHtml() {
   let html = '';
-  for (let i = 0; i < 8; i++) {
-    const leftPct = 8 + i * 12 + (Math.random() * 4 - 2);
+  for (let i = 0; i < 6; i++) {
+    const leftPct = 12 + i * 15 + (Math.random() * 4 - 2);
     const bottomPx = Math.round(Math.random() * 4);
-    const size = (3.5 + Math.random() * 2).toFixed(1);
-    const dy = -(13 + Math.random() * 7).toFixed(0);
-    const delay = (Math.random() * 0.7).toFixed(2);
-    html += `<div class="oil-bubble" style="left: ${Math.max(4, Math.min(92, leftPct))}%; bottom: ${bottomPx}px; width: ${size}px; height: ${size}px; animation-delay: ${delay}s; --dy: ${dy}px;"></div>`;
+    const dy = -(13 + Math.random() * 6).toFixed(0);
+    const delay = (Math.random() * 0.8).toFixed(2);
+    html += `<div class="grill-heat-wisp" style="left: ${Math.max(6, Math.min(90, leftPct))}%; bottom: ${bottomPx}px; animation-delay: ${delay}s; --dy: ${dy}px;"></div>`;
   }
   return html;
 }
@@ -377,7 +376,7 @@ export function renderSink() {
   state.sinkSlots.forEach((slotData, index) => {
     const slotEl = slotElements[index];
     if (!slotEl) return;
-    const isPutAwayTarget = state.isPutAwayMode && slotData && slotData.state !== 'ready';
+    const isPutAwayTarget = Boolean(state.isPutAwayMode && slotData && slotData.state !== 'charred');
     slotEl.className = `grill-slot ${state.selectedSinkIndicesForBin.includes(index) ? 'selected-for-bin' : ''} ${isPutAwayTarget ? 'put-away-target' : ''}`;
     if (!slotData) {
       slotEl.innerHTML = '';
@@ -611,7 +610,7 @@ export function renderBoard() {
   state.boardSlots.forEach((slotData, index) => {
     const slotEl = slotElements[index];
     if (!slotEl) return;
-    const isPutAwayTarget = state.isPutAwayMode && slotData && slotData.state !== 'ready' && slotData.state !== 'spoiled';
+    const isPutAwayTarget = Boolean(state.isPutAwayMode && slotData && slotData.state !== 'charred');
     slotEl.className = `grill-slot ${state.selectedBoardIndicesForBin.includes(index) ? 'selected-for-bin' : ''} ${isPutAwayTarget ? 'put-away-target' : ''}`;
     if (!slotData) {
       slotEl.innerHTML = '';
@@ -794,7 +793,7 @@ export function renderGrill() {
   state.grillSlots.forEach((slotData, index) => {
     const slotEl = slotElements[index];
     if (!slotEl) return;
-    const isPutAwayTarget = state.isPutAwayMode && slotData && slotData.state !== 'ready' && slotData.state !== 'charred';
+    const isPutAwayTarget = Boolean(state.isPutAwayMode && slotData && slotData.state !== 'charred');
     slotEl.className = `grill-slot ${state.selectedGrillIndicesForBin.includes(index) ? 'selected-for-bin' : ''} ${isPutAwayTarget ? 'put-away-target' : ''}`;
     if (!slotData) {
       slotEl.innerHTML = '';
@@ -822,14 +821,14 @@ export function renderGrill() {
       ? `<div class="grill-progress-container"><div class="grill-progress-bar ${isBurningBar ? 'burning' : ''}" style="width: ${progressPercent}%"></div></div>`
       : `<div class="grill-progress-container" style="visibility:hidden;"></div>`;
 
-    const oilBubblesHtml = slotData.state !== 'charred' && !isPausedForSettings()
-      ? `<div class="oil-bubble-splash-container">${buildOilBubblesHtml()}</div>`
+    const heatWispsHtml = slotData.state !== 'charred' && !isPausedForSettings()
+      ? `<div class="grill-heat-wisp-container">${buildGrillHeatWispsHtml()}</div>`
       : '';
 
-    const structureSig = `${slotData.rawId}|${slotData.state}|${Boolean(slotData.isFlipped)}|${Boolean(slotData.isDirty)}|${Boolean(slotData.isGlowing)}|${showProgressBar}|${isBurningBar}|${Boolean(oilBubblesHtml)}|${sizzleWorkClass}`;
+    const structureSig = `${slotData.rawId}|${slotData.state}|${Boolean(slotData.isFlipped)}|${Boolean(slotData.isDirty)}|${Boolean(slotData.isGlowing)}|${showProgressBar}|${isBurningBar}|${Boolean(heatWispsHtml)}|${sizzleWorkClass}`;
 
     if (slotEl.dataset.renderSig !== structureSig) {
-      slotEl.innerHTML = `${extraHtml}<div class="grill-item-wrapper"><img src="${imgsrc}" class="grill-item ${stateFilterClass} ${glowClass} ${sizzleWorkClass}">${oilBubblesHtml}</div>${progressBarHtml}`;
+      slotEl.innerHTML = `${extraHtml}<div class="grill-item-wrapper"><img src="${imgsrc}" class="grill-item ${stateFilterClass} ${glowClass} ${sizzleWorkClass}">${heatWispsHtml}</div>${progressBarHtml}`;
       slotEl.dataset.renderSig = structureSig;
     } else {
       const barEl = slotEl.querySelector('.grill-progress-bar');
