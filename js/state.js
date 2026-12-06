@@ -57,6 +57,10 @@ export function isPausedForSettings() {
   return Boolean(state.isGamePaused || (settingsModal && settingsModal.classList.contains('open')));
 }
 
+export function isGamePaused() {
+  return isPausedForSettings();
+}
+
 export function shiftAllStationTimersBy(deltaMs) {
   const delta = Math.max(0, Number(deltaMs) || 0);
   if (delta <= 0) return;
