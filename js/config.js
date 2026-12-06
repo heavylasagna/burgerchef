@@ -121,36 +121,6 @@ export const SHOP_ITEMS = [
   { id: 'bbq', name: 'BBQ', category: 'sauce', image: 'images/sauce-bbq.png', isSauce: true }
 ];
 
-export const ITEM_NAMES = (() => {
-  const map = {
-    'raw-beef-patty': 'Beef Patty (Raw)',
-    'raw-chicken-patty': 'Chicken Patty (Raw)',
-    'raw-fish-patty': 'Fish Patty (Raw)',
-    'raw-hashbrown': 'Hashbrown (Raw)',
-    'raw-bacon': 'Bacon (Raw)',
-    'raw-egg': 'Egg (Raw)',
-    'raw-cheese': 'Cheese (Raw)',
-    'raw-champignons': 'Champignons (Raw)',
-    'uncut-cheese': 'Cheese (Uncut)',
-    'uncut-lettuce': 'Lettuce (Uncut)',
-    'uncut-tomato': 'Tomato (Uncut)',
-    'uncut-pickles': 'Pickles (Uncut)',
-    'uncut-red-onion': 'Red Onion (Uncut)',
-    'uncut-white-onion': 'White Onion (Uncut)',
-    'uncut-champignons': 'Champignons (Uncut)',
-    'unwashed-uncut-lettuce': 'Lettuce (Dirty)',
-    'unwashed-uncut-tomato': 'Tomato (Dirty)',
-    'unwashed-uncut-pickles': 'Pickles (Dirty)',
-    'unwashed-uncut-red-onion': 'Red Onion (Dirty)',
-    'unwashed-uncut-white-onion': 'White Onion (Dirty)',
-    'unwashed-uncut-champignons': 'Champignons (Dirty)'
-  };
-  INGREDIENTS.forEach(i => { if (!map[i.id]) map[i.id] = i.name; });
-  SAUCES.forEach(s => { if (!map[s.id]) map[s.id] = s.name; });
-  SHOP_ITEMS.forEach(s => { if (!map[s.id]) map[s.id] = s.name; });
-  return map;
-})();
-
 export const GRILLABLE_ITEMS = {
   'raw-beef-patty': {
     name: 'Beef Patty', menuImage: 'images/raw-beef-patty.png', rawImage: 'images/raw-beef-patty.png',
