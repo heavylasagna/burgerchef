@@ -7,6 +7,7 @@ import {
   state,
   registerHook,
   callHook,
+  isPausedForSettings,
   syncStationSlotArraysToTargetCount,
   getActionDurationSeconds,
   isInstantFinishActive,
@@ -29,6 +30,13 @@ let cuttingAudioInstance = null;
 let washingAudioInstance = null;
 
 export function manageSizzlingAudio(isActive) {
+  if (isPausedForSettings()) {
+    if (sizzlingAudioInstance) {
+      try { sizzlingAudioInstance.pause(); sizzlingAudioInstance.currentTime = 0; } catch (e) {}
+      sizzlingAudioInstance = null;
+    }
+    return;
+  }
   if (isActive) {
     if (!sizzlingAudioInstance && SOUNDS.sizzling) {
       sizzlingAudioInstance = SOUNDS.sizzling;
@@ -42,13 +50,22 @@ export function manageSizzlingAudio(isActive) {
 }
 
 export function manageCuttingAudio(hasActiveCutting) {
-  if (!hasActiveCutting && cuttingAudioInstance) {
-    try { cuttingAudioInstance.pause(); cuttingAudioInstance.currentTime = 0; } catch (e) {}
-    cuttingAudioInstance = null;
+  if (isPausedForSettings() || (!hasActiveCutting && cuttingAudioInstance)) {
+    if (cuttingAudioInstance) {
+      try { cuttingAudioInstance.pause(); cuttingAudioInstance.currentTime = 0; } catch (e) {}
+      cuttingAudioInstance = null;
+    }
   }
 }
 
 export function manageWashingAudio(isPlaying) {
+  if (isPausedForSettings()) {
+    if (washingAudioInstance) {
+      try { washingAudioInstance.pause(); washingAudioInstance.currentTime = 0; } catch (e) {}
+      washingAudioInstance = null;
+    }
+    return;
+  }
   if (isPlaying) {
     if (!washingAudioInstance && SOUNDS.washing) {
       washingAudioInstance = SOUNDS.washing;
@@ -174,7 +191,7 @@ function startWashingSlot(index) {
 }
 
 export function updateSinkLogic() {
-  if (callHook('isMinigameActive')) {
+  if (isPausedForSettings() || callHook('isMinigameActive')) {
     manageWashingAudio(false);
     return;
   }
@@ -204,7 +221,8 @@ function getSinkSlotProgress(slot) {
   if (!slot || slot.state !== 'washing') return 0;
   const config = SINK_WASHABLE_ITEMS[slot.unwashedId];
   const duration = Math.max(0.05, getActionDurationSeconds(config.washTime));
-  return Math.min(100, (((Date.now() - slot.startTime) / 1000) / duration) * 100);
+  const refTime = isPausedForSettings() && typeof state.pausedAtTimestamp === 'number' ? state.pausedAtTimestamp : Date.now();
+  return Math.min(100, (((refTime - slot.startTime) / 1000) / duration) * 100);
 }
 
 function collectSinkReadySlot(index) {
@@ -296,7 +314,7 @@ export function renderSink() {
     }
   });
 
-  if (!callHook('isMinigameActive')) manageWashingAudio(hasWashing);
+  if (!isPausedForSettings() && !callHook('isMinigameActive')) manageWashingAudio(hasWashing);
   applyStationMobileResponsiveLayout();
   callHook('updateStationNotificationDots');
   callHook('updatePutAwayButtonState');
@@ -380,7 +398,7 @@ function getBoardItemConfig(slot) {
 }
 
 export function updateBoardLogic() {
-  if (callHook('isMinigameActive')) return;
+  if (isPausedForSettings() || callHook('isMinigameActive')) return;
   const now = Date.now();
   let needsSave = false;
   state.boardSlots.forEach(slot => {
@@ -411,7 +429,8 @@ function getBoardSlotProgress(slot) {
   const config = getBoardItemConfig(slot);
   if (!config) return 0;
   const duration = Math.max(0.05, getActionDurationSeconds(config.cutTime));
-  return Math.min(100, (((Date.now() - slot.startTime) / 1000) / duration) * 100);
+  const refTime = isPausedForSettings() && typeof state.pausedAtTimestamp === 'number' ? state.pausedAtTimestamp : Date.now();
+  return Math.min(100, (((refTime - slot.startTime) / 1000) / duration) * 100);
 }
 
 function collectBoardReadySlot(index) {
@@ -550,7 +569,7 @@ export function addToGrill(rawId) {
 }
 
 export function updateGrillLogic() {
-  if (callHook('isMinigameActive')) {
+  if (isPausedForSettings() || callHook('isMinigameActive')) {
     manageSizzlingAudio(false);
     return;
   }
@@ -592,7 +611,7 @@ function getSlotProgress(slot) {
   const cookTotal = getActionDurationSeconds(config.cookTime);
   const halfTime = Math.max(0.05, cookTotal / 2);
   const burnLimit = getBurnDurationSeconds(config.burnTime);
-  const now = Date.now();
+  const now = isPausedForSettings() && typeof state.pausedAtTimestamp === 'number' ? state.pausedAtTimestamp : Date.now();
   const elapsed = (now - slot.startTime) / 1000;
 
   if (!config.needsFlip) {
@@ -683,7 +702,7 @@ export function renderGrill() {
     slotEl.innerHTML = `${extraHtml}<div class="grill-item-wrapper"><img src="${imgsrc}" class="grill-item ${stateFilterClass} ${glowClass}"><div class="oil-splash-container" id="splash-container-${index}"></div></div>${progressBarHtml}`;
   });
 
-  if (!callHook('isMinigameActive')) manageSizzlingAudio(hasActiveCooking);
+  if (!isPausedForSettings() && !callHook('isMinigameActive')) manageSizzlingAudio(hasActiveCooking);
   applyStationMobileResponsiveLayout();
   callHook('updateStationNotificationDots');
   callHook('updatePutAwayButtonState');
@@ -750,3 +769,4 @@ registerHook('initBoardStructure', initBoardStructure);
 registerHook('renderBoard', renderBoard);
 registerHook('initSinkStructure', initSinkStructure);
 registerHook('renderSink', renderSink);
+registerHook('stopAllStationAudio', stopAllStationAudio);
