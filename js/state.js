@@ -55,7 +55,12 @@ export function callHook(name, ...args) {
 
 export function isPausedForSettings() {
   const settingsModal = document.getElementById('settingsModal');
-  return Boolean(state.isGamePaused || (settingsModal && settingsModal.classList.contains('open')));
+  const bankruptcyModal = document.getElementById('turboBankruptcyModal');
+  return Boolean(
+    state.isGamePaused ||
+    (settingsModal && settingsModal.classList.contains('open')) ||
+    (bankruptcyModal && bankruptcyModal.classList.contains('open'))
+  );
 }
 
 export function isGamePaused() {
@@ -348,272 +353,233 @@ export function consumeBoardProducePreferClean(itemConfig) {
       saveDirtyStock();
       return { isDirty: true, isGlowing: false, consumedStockId: itemConfig.cleanUncutId };
     }
+    if (itemConfig.dirtyUncutId) {
+      const dirtyGlow = state.glowingStock[itemConfig.dirtyUncutId] ?? 0;
+      if (dirtyGlow > 0) {
+        state.glowingStock[itemConfig.dirtyUncutId] = dirtyGlow - 1;
+        saveGlowingStock();
+        return { isDirty: true, isGlowing: true, consumedStockId: itemConfig.dirtyUncutId };
+      }
+      const dirtyStockAvail = state.dirtyStock[itemConfig.dirtyUncutId] ?? 0;
+      if (dirtyStockAvail > 0) {
+        state.dirtyStock[itemConfig.dirtyUncutId] = dirtyStockAvail - 1;
+        saveDirtyStock();
+        return { isDirty: true, isGlowing: false, consumedStockId: itemConfig.dirtyUncutId };
+      }
+    }
     return { isDirty: false, isGlowing: false, consumedStockId: itemConfig.cleanUncutId };
   }
 
-  const cleanGlow = state.glowingStock[itemConfig.cleanUncutId] ?? 0;
-  if (cleanGlow > 0 && (state.ingredientStock[itemConfig.cleanUncutId] ?? 0) > 0) {
-    return consumeStockUnitWithPriority(itemConfig.cleanUncutId);
-  }
-  if (itemConfig.dirtyUncutId) {
-    const dirtyGlow = state.glowingStock[itemConfig.dirtyUncutId] ?? 0;
-    if (dirtyGlow > 0 && (state.ingredientStock[itemConfig.dirtyUncutId] ?? 0) > 0) {
-      const res = consumeStockUnitWithPriority(itemConfig.dirtyUncutId);
-      if (res) return { ...res, isDirty: true };
+  const cleanTotal = state.ingredientStock[itemConfig.cleanUncutId] ?? 0;
+  const dirtyTotal = itemConfig.dirtyUncutId ? (state.ingredientStock[itemConfig.dirtyUncutId] ?? 0) : 0;
+  if (cleanTotal + dirtyTotal <= 0) return null;
+
+  const cleanGlow = Math.min(cleanTotal, state.glowingStock[itemConfig.cleanUncutId] ?? 0);
+  const cleanDirty = Math.min(cleanTotal, state.dirtyStock[itemConfig.cleanUncutId] ?? 0);
+  const cleanPureCount = Math.max(0, cleanTotal - cleanDirty);
+
+  const dirtyGlow = itemConfig.dirtyUncutId ? Math.min(dirtyTotal, state.glowingStock[itemConfig.dirtyUncutId] ?? 0) : 0;
+  const dirtyFlagCount = itemConfig.dirtyUncutId ? Math.min(dirtyTotal, state.dirtyStock[itemConfig.dirtyUncutId] ?? 0) : 0;
+
+  if (cleanGlow > 0 && cleanTotal > 0) {
+    state.ingredientStock[itemConfig.cleanUncutId] = cleanTotal - 1;
+    state.glowingStock[itemConfig.cleanUncutId] = cleanGlow - 1;
+    saveStock(); saveGlowingStock();
+    const isDirty = cleanDirty > (cleanTotal - cleanGlow);
+    if (isDirty) {
+      state.dirtyStock[itemConfig.cleanUncutId] = Math.max(0, cleanDirty - 1);
+      saveDirtyStock();
     }
+    return { isDirty, isGlowing: true, consumedStockId: itemConfig.cleanUncutId };
   }
 
-  const cleanCount = state.ingredientStock[itemConfig.cleanUncutId] ?? 0;
-  if (cleanCount > 0) {
-    const res = consumeStockUnitWithPriority(itemConfig.cleanUncutId);
-    if (res) return res;
+  if (dirtyGlow > 0 && dirtyTotal > 0 && itemConfig.dirtyUncutId) {
+    state.ingredientStock[itemConfig.dirtyUncutId] = dirtyTotal - 1;
+    state.glowingStock[itemConfig.dirtyUncutId] = dirtyGlow - 1;
+    saveStock(); saveGlowingStock();
+    if (dirtyFlagCount > (dirtyTotal - dirtyGlow)) {
+      state.dirtyStock[itemConfig.dirtyUncutId] = Math.max(0, dirtyFlagCount - 1);
+      saveDirtyStock();
+    }
+    return { isDirty: true, isGlowing: true, consumedStockId: itemConfig.dirtyUncutId };
   }
 
-  if (itemConfig.dirtyUncutId) {
-    const dirtyCount = state.ingredientStock[itemConfig.dirtyUncutId] ?? 0;
-    if (dirtyCount > 0) {
-      state.ingredientStock[itemConfig.dirtyUncutId] = dirtyCount - 1;
-      saveStock();
-      return { isDirty: true, isGlowing: false, consumedStockId: itemConfig.dirtyUncutId };
-    }
+  if (cleanPureCount > 0) {
+    state.ingredientStock[itemConfig.cleanUncutId] = cleanTotal - 1;
+    saveStock();
+    return { isDirty: false, isGlowing: false, consumedStockId: itemConfig.cleanUncutId };
   }
+
+  if (cleanDirty > 0) {
+    state.ingredientStock[itemConfig.cleanUncutId] = cleanTotal - 1;
+    state.dirtyStock[itemConfig.cleanUncutId] = Math.max(0, cleanDirty - 1);
+    saveStock(); saveDirtyStock();
+    return { isDirty: true, isGlowing: false, consumedStockId: itemConfig.cleanUncutId };
+  }
+
+  if (dirtyTotal > 0 && itemConfig.dirtyUncutId) {
+    state.ingredientStock[itemConfig.dirtyUncutId] = dirtyTotal - 1;
+    if (dirtyFlagCount > 0) {
+      state.dirtyStock[itemConfig.dirtyUncutId] = Math.max(0, dirtyFlagCount - 1);
+    }
+    saveStock(); saveDirtyStock();
+    return { isDirty: true, isGlowing: false, consumedStockId: itemConfig.dirtyUncutId };
+  }
+
   return null;
 }
 
-export function consumePreparedItemPreferClean(itemId) {
-  return consumeStockUnitWithPriority(itemId);
-}
-
-export function consumeAssemblyIngredient(itemId) {
+export function addProducedItemToStock(stockId, { isDirty = false, isGlowing = false } = {}) {
+  if (!stockId) return;
   if (state.currentGameMode === 'sandbox') {
-    const cookedGlow = state.glowingStock[itemId] ?? 0;
-    if (cookedGlow > 0) {
-      state.glowingStock[itemId] = cookedGlow - 1;
-      saveGlowingStock();
-      return { isDirty: false, isGlowing: true, isRaw: false, rawId: null, stockKey: itemId, displayImage: null };
-    }
-    const cookedDirty = state.dirtyStock[itemId] ?? 0;
-    if (cookedDirty > 0) {
-      state.dirtyStock[itemId] = cookedDirty - 1;
-      saveDirtyStock();
-      return { isDirty: true, isGlowing: false, isRaw: false, rawId: null, stockKey: itemId, displayImage: null };
-    }
-    const rawId = ASSEMBLY_RAW_FALLBACK[itemId];
-    const rawGlow = rawId ? (state.glowingStock[rawId] ?? 0) : 0;
-    if (rawId && rawGlow > 0) {
-      state.glowingStock[rawId] = rawGlow - 1;
-      saveGlowingStock();
-      return { isDirty: false, isGlowing: true, isRaw: true, rawId, stockKey: rawId, displayImage: RAW_ITEM_IMAGES[rawId] || null };
-    }
-    return { isDirty: false, isGlowing: false, isRaw: false, rawId: null, stockKey: itemId, displayImage: null };
-  }
-
-  const cookedTotal = state.ingredientStock[itemId] ?? 0;
-  const cookedGlow = state.glowingStock[itemId] ?? 0;
-  const rawId = ASSEMBLY_RAW_FALLBACK[itemId];
-  const rawTotal = rawId ? (state.ingredientStock[rawId] ?? 0) : 0;
-  const rawGlow = rawId ? (state.glowingStock[rawId] ?? 0) : 0;
-
-  if (cookedGlow <= 0 && rawGlow > 0 && rawTotal > 0) {
-    const rawRes = consumeStockUnitWithPriority(rawId);
-    if (rawRes) {
-      return {
-        isDirty: rawRes.isDirty,
-        isGlowing: rawRes.isGlowing,
-        isRaw: true,
-        rawId,
-        stockKey: rawId,
-        displayImage: RAW_ITEM_IMAGES[rawId] || null
-      };
-    }
-  }
-
-  if (cookedTotal > 0) {
-    const consumed = consumePreparedItemPreferClean(itemId);
-    if (!consumed) return null;
-    return {
-      isDirty: consumed.isDirty,
-      isGlowing: consumed.isGlowing,
-      isRaw: false,
-      rawId: null,
-      stockKey: itemId,
-      displayImage: null
-    };
-  }
-
-  if (!rawId || rawTotal <= 0) return null;
-  const rawConsumed = consumeStockUnitWithPriority(rawId);
-  if (!rawConsumed) return null;
-  return {
-    isDirty: rawConsumed.isDirty,
-    isGlowing: rawConsumed.isGlowing,
-    isRaw: true,
-    rawId,
-    stockKey: rawId,
-    displayImage: RAW_ITEM_IMAGES[rawId] || null
-  };
-}
-
-export function returnBurgerLayerToStock(removed) {
-  if (!removed) return;
-  const stockKey = removed.stockKey || (removed.isRaw && removed.rawId ? removed.rawId : removed.id);
-  if (state.currentGameMode === 'sandbox') {
-    if (removed.isGlowing) {
-      state.glowingStock[stockKey] = (state.glowingStock[stockKey] ?? 0) + 1;
+    if (isGlowing) {
+      state.glowingStock[stockId] = (state.glowingStock[stockId] ?? 0) + 1;
       saveGlowingStock();
     }
-    if (removed.isDirty) {
-      state.dirtyStock[stockKey] = (state.dirtyStock[stockKey] ?? 0) + 1;
+    if (isDirty) {
+      state.dirtyStock[stockId] = (state.dirtyStock[stockId] ?? 0) + 1;
       saveDirtyStock();
     }
     return;
   }
-  state.ingredientStock[stockKey] = (state.ingredientStock[stockKey] ?? 0) + 1;
-  saveStock();
-  if (removed.isDirty) {
-    state.dirtyStock[stockKey] = (state.dirtyStock[stockKey] ?? 0) + 1;
+
+  state.ingredientStock[stockId] = (state.ingredientStock[stockId] ?? 0) + 1;
+  if (isDirty) {
+    state.dirtyStock[stockId] = (state.dirtyStock[stockId] ?? 0) + 1;
     saveDirtyStock();
   }
-  if (removed.isGlowing) {
-    state.glowingStock[stockKey] = (state.glowingStock[stockKey] ?? 0) + 1;
+  if (isGlowing) {
+    state.glowingStock[stockId] = (state.glowingStock[stockId] ?? 0) + 1;
     saveGlowingStock();
+  }
+  saveStock();
+}
+
+export function consumeAssemblyIngredient(itemId) {
+  const cookedCount = state.ingredientStock[itemId] ?? 0;
+  const rawId = ASSEMBLY_RAW_FALLBACK[itemId];
+  const rawCount = rawId ? (state.ingredientStock[rawId] ?? 0) : 0;
+
+  if (state.currentGameMode === 'sandbox') {
+    const cookedGlow = state.glowingStock[itemId] ?? 0;
+    if (cookedGlow > 0) {
+      const c = consumeStockUnitWithPriority(itemId);
+      return { isRaw: false, rawId: rawId || null, isDirty: c.isDirty, isGlowing: c.isGlowing, stockKey: itemId };
+    }
+    if (rawId && (state.glowingStock[rawId] ?? 0) > 0) {
+      const c = consumeStockUnitWithPriority(rawId);
+      return { isRaw: true, rawId, isDirty: c.isDirty, isGlowing: c.isGlowing, stockKey: rawId };
+    }
+    if ((state.dirtyStock[itemId] ?? 0) > 0) {
+      const c = consumeStockUnitWithPriority(itemId);
+      return { isRaw: false, rawId: rawId || null, isDirty: c.isDirty, isGlowing: c.isGlowing, stockKey: itemId };
+    }
+    if (rawId && (state.dirtyStock[rawId] ?? 0) > 0) {
+      const c = consumeStockUnitWithPriority(rawId);
+      return { isRaw: true, rawId, isDirty: c.isDirty, isGlowing: c.isGlowing, stockKey: rawId };
+    }
+    return { isRaw: false, rawId: rawId || null, isDirty: false, isGlowing: false, stockKey: itemId };
+  }
+
+  if (cookedCount > 0) {
+    const c = consumeStockUnitWithPriority(itemId);
+    return { isRaw: false, rawId: rawId || null, isDirty: c.isDirty, isGlowing: c.isGlowing, stockKey: itemId };
+  }
+  if (rawId && rawCount > 0) {
+    const c = consumeStockUnitWithPriority(rawId);
+    return { isRaw: true, rawId, isDirty: c.isDirty, isGlowing: c.isGlowing, stockKey: rawId };
+  }
+  return null;
+}
+
+export function returnBurgerLayerToStock(layer) {
+  if (!layer) return;
+  const key = layer.stockKey || (layer.isRaw && layer.rawId ? layer.rawId : layer.id);
+  addProducedItemToStock(key, { isDirty: Boolean(layer.isDirty), isGlowing: Boolean(layer.isGlowing) });
+}
+
+export function enforceActiveToastLimit(container) {
+  if (!container) return;
+  const toasts = Array.from(container.children);
+  if (toasts.length >= 3) {
+    for (let i = 0; i <= toasts.length - 3; i++) toasts[i].remove();
+  }
+}
+
+export function showToast(title, message, type = 'info') {
+  const container = document.getElementById('toastContainer');
+  if (!container) return;
+  enforceActiveToastLimit(container);
+  const toast = document.createElement('div');
+  toast.className = `toast-message ${type}`;
+  toast.innerHTML = `<div class="toast-title">${title}</div>${message ? `<div class="toast-body">${message}</div>` : ''}`;
+  toast.onclick = () => {
+    toast.classList.add('hiding');
+    setTimeout(() => toast.remove(), 300);
+  };
+  container.appendChild(toast);
+  setTimeout(() => {
+    if (toast.parentElement) {
+      toast.classList.add('hiding');
+      setTimeout(() => { if (toast.parentElement) toast.remove(); }, 300);
+    }
+  }, 3500);
+}
+
+export function updateMoneyDisplay(amount = null, isPlus = true) {
+  localStorage.setItem(getModeKey('burger_money'), state.playerMoney.toFixed(2));
+  const walletBadge = document.getElementById('walletBadge');
+  const walletWidget = document.getElementById('walletWidget');
+  if (state.currentGameMode === 'sandbox') {
+    if (walletWidget) walletWidget.classList.add('hidden');
+    return;
+  } else if (walletWidget) {
+    walletWidget.classList.remove('hidden');
+  }
+
+  if (walletBadge) {
+    walletBadge.innerText = `$${state.playerMoney.toFixed(2)}`;
+    walletBadge.className = '';
+    if (state.playerMoney > 0) walletBadge.classList.add('positive');
+    else if (state.playerMoney === 0) walletBadge.classList.add('zero');
+    else walletBadge.classList.add('negative');
+  }
+
+  if (amount !== null && amount > 0) {
+    const popupContainer = document.getElementById('moneyPopupContainer');
+    if (popupContainer) {
+      const popup = document.createElement('div');
+      popup.className = `money-popup ${isPlus ? 'plus' : 'minus'}`;
+      popup.innerText = `${isPlus ? '+' : '-'}$${amount.toFixed(2)}`;
+      popup.onclick = () => {
+        popup.classList.add('hiding');
+        setTimeout(() => popup.remove(), 300);
+      };
+      popupContainer.appendChild(popup);
+      setTimeout(() => {
+        if (popup.parentElement) {
+          popup.classList.add('hiding');
+          setTimeout(() => { if (popup.parentElement) popup.remove(); }, 300);
+        }
+      }, 2500);
+    }
+    if (isPlus) callHook('trackQuestProgress', 'earn_money', amount);
+  }
+  callHook('updateShopBalanceHeader');
+  if (amount !== null && !isPlus) {
+    callHook('checkTurboBankruptcyIfNeeded');
   }
 }
 
 export function updateMoneyPopupPosition() {
-  const container = document.getElementById('moneyPopupContainer');
+  const popupContainer = document.getElementById('moneyPopupContainer');
   const pinnedWidget = document.getElementById('pinnedRecipeWidget');
-  const walletWidget = document.getElementById('walletWidget');
-  const rightPanelEl = document.getElementById('rightPanel');
-  if (!container || !walletWidget) return;
-
-  const isMobile = window.innerWidth <= 900;
-  const isPinned = pinnedWidget && pinnedWidget.classList.contains('active');
-
-  const updateContainerLeft = (targetEl) => {
-    const targetRect = targetEl.getBoundingClientRect();
-    const containerRect = container.getBoundingClientRect();
-    const newLeft = (targetRect.left + targetRect.width / 2) - containerRect.width / 2;
-    container.style.left = `${Math.max(8, newLeft)}px`;
-  };
-
-  if (isMobile) {
-    if (isPinned && rightPanelEl) {
-      const rightRect = rightPanelEl.getBoundingClientRect();
-      container.style.top = 'unset';
-      container.style.bottom = `${window.innerHeight - rightRect.top + 6}px`;
-    } else {
-      container.style.bottom = 'unset';
-      const walletRect = walletWidget.getBoundingClientRect();
-      container.style.top = `${walletRect.bottom + 6}px`;
-    }
-    updateContainerLeft(walletWidget);
+  if (!popupContainer) return;
+  if (window.innerWidth <= 900) {
+    popupContainer.style.top = (pinnedWidget && pinnedWidget.classList.contains('active')) ? `${pinnedWidget.offsetTop + pinnedWidget.offsetHeight + 8}px` : '52px';
+    popupContainer.style.left = '10px';
   } else {
-    container.style.bottom = 'unset';
-    container.style.top = isPinned ? `${pinnedWidget.getBoundingClientRect().bottom + 6}px` : '52px';
-    updateContainerLeft(walletWidget);
+    popupContainer.style.top = (pinnedWidget && pinnedWidget.classList.contains('active')) ? `${pinnedWidget.offsetTop + pinnedWidget.offsetHeight + 8}px` : '52px';
+    popupContainer.style.left = '240px';
   }
-}
-
-export function showMoneyPopup(amount, isPlus) {
-  let container = document.getElementById('moneyPopupContainer');
-  if (!container) {
-    container = document.createElement('div');
-    container.id = 'moneyPopupContainer';
-    container.className = 'money-popup-container';
-    document.body.appendChild(container);
-  }
-  const popup = document.createElement('div');
-  popup.className = `money-popup ${isPlus ? 'plus' : 'minus'}`;
-  popup.innerText = `${isPlus ? '+' : '-'}$${Math.abs(amount).toFixed(2)}`;
-
-  let removed = false;
-  const removePopup = () => {
-    if (removed) return;
-    removed = true;
-    popup.classList.add('hiding');
-    setTimeout(() => popup.remove(), 300);
-  };
-  popup.onclick = removePopup;
-  container.appendChild(popup);
-  updateMoneyPopupPosition();
-  setTimeout(removePopup, 2500);
-}
-
-export function updateMoneyDisplay(changeAmount = null, isPlus = true) {
-  const badge = document.getElementById('walletBadge');
-  if (!badge) return;
-
-  if (state.currentGameMode === 'sandbox') {
-    badge.innerText = '$∞';
-    badge.className = 'positive';
-  } else {
-    if (isNaN(state.playerMoney)) state.playerMoney = 100.00;
-    badge.innerText = `$${state.playerMoney.toFixed(2)}`;
-    badge.className = '';
-    if (state.playerMoney > 0) badge.classList.add('positive');
-    else if (state.playerMoney === 0) badge.classList.add('zero');
-    else badge.classList.add('negative');
-
-    if (changeAmount !== null && changeAmount !== 0) {
-      showMoneyPopup(changeAmount, isPlus);
-    }
-  }
-  localStorage.setItem(getModeKey('burger_money'), state.playerMoney);
-  callHook('updateShopBalanceHeader');
-}
-
-const activeToasts = [];
-function getMaxActiveToasts() { return window.innerWidth <= 900 ? 1 : 3; }
-
-export function enforceActiveToastLimit() {
-  const maxAllowed = getMaxActiveToasts();
-  while (activeToasts.length >= maxAllowed) {
-    const oldest = activeToasts.shift();
-    if (oldest && typeof oldest.forceClose === 'function') oldest.forceClose();
-  }
-}
-
-export function showToast(title, desc = '', type = 'success') {
-  const container = document.getElementById('toastContainer');
-  if (!container) return;
-  enforceActiveToastLimit();
-
-  const toast = document.createElement('div');
-  toast.className = `toast-message ${type}`;
-  toast.innerHTML = `
-    <h4 style="font-size:0.85rem; margin:0; font-weight:700;">${title}</h4>
-    ${desc ? `<p style="font-size:0.75rem; opacity:0.85; margin:0;">${desc}</p>` : ''}
-  `;
-
-  let isRemoved = false;
-  let hideTimeoutId = null;
-  let fadeTimeoutId = null;
-
-  const controller = {
-    el: toast,
-    forceClose: () => {
-      if (isRemoved) return;
-      isRemoved = true;
-      clearTimeout(hideTimeoutId);
-      clearTimeout(fadeTimeoutId);
-      const idx = activeToasts.indexOf(controller);
-      if (idx !== -1) activeToasts.splice(idx, 1);
-      if (toast.parentNode) toast.remove();
-    },
-    dismissAnimated: () => {
-      if (isRemoved) return;
-      isRemoved = true;
-      clearTimeout(hideTimeoutId);
-      const idx = activeToasts.indexOf(controller);
-      if (idx !== -1) activeToasts.splice(idx, 1);
-      toast.classList.add('hiding');
-      fadeTimeoutId = setTimeout(() => { if (toast.parentNode) toast.remove(); }, 300);
-    }
-  };
-
-  toast.onclick = () => controller.dismissAnimated();
-  activeToasts.push(controller);
-  container.appendChild(toast);
-  hideTimeoutId = setTimeout(() => controller.dismissAnimated(), 3500);
 }
