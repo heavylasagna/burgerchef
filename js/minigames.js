@@ -495,13 +495,14 @@ function buildBoardMinigameUI(overlay, mg) {
   const glowClass = mg.isGlowing ? 'orange-glow-item' : '';
   const dirtyClass = mg.isDirty ? 'unwashed-filter' : '';
   const hasTimer = !mg.noTimer && Number(mg.durationMs) > 0;
-  const initialTimerText = hasTimer ? `${((mg.durationMs || 8000) / 1000).toFixed(2)}s` : '∞';
+  const initialTimerText = `${((mg.durationMs || 8000) / 1000).toFixed(2)}s`;
+  const headerHtml = hasTimer
+    ? `<div class="mg-header mg-header-centered"><span class="mg-timer" id="mgBoardTimer">${initialTimerText}</span></div>`
+    : '';
 
   overlay.innerHTML = `
     <div class="mg-window mg-theme-board" role="dialog" aria-modal="true">
-      <div class="mg-header mg-header-centered">
-        <span class="mg-timer" id="mgBoardTimer">${initialTimerText}</span>
-      </div>
+      ${headerHtml}
       <div class="mg-progress-row">
         <div class="mg-progress-track">
           <div class="mg-progress-fill" id="mgBoardProgressFill" style="width:${(mg.clicks / mg.targetClicks) * 100}%"></div>
@@ -587,7 +588,10 @@ function buildSinkMinigameUI(overlay, mg) {
   const cfg = SINK_WASHABLE_ITEMS[mg.unwashedId];
   const imgSrc = cfg ? cfg.rawImage : '';
   const hasTimer = !mg.noTimer && Number(mg.durationMs) > 0;
-  const initialTimerText = hasTimer ? `${((mg.durationMs || 8000) / 1000).toFixed(1)}s` : '∞';
+  const initialTimerText = `${((mg.durationMs || 8000) / 1000).toFixed(1)}s`;
+  const headerHtml = hasTimer
+    ? `<div class="mg-header mg-header-centered"><span class="mg-timer" id="mgSinkTimer">${initialTimerText}</span></div>`
+    : '';
 
   const spotsHtml = mg.spots.map((sp, idx) => `
     <div class="mg-dirt-spot" data-spot-idx="${idx}" style="left:${sp.x}%; top:${sp.y}%; width:${sp.radius * 2}px; height:${sp.radius * 2}px; opacity:${sp.hp}; transform: translate(-50%, -50%) scale(${0.35 + sp.hp * 0.65});"></div>
@@ -595,9 +599,7 @@ function buildSinkMinigameUI(overlay, mg) {
 
   overlay.innerHTML = `
     <div class="mg-window mg-theme-sink" role="dialog" aria-modal="true">
-      <div class="mg-header mg-header-centered">
-        <span class="mg-timer" id="mgSinkTimer">${initialTimerText}</span>
-      </div>
+      ${headerHtml}
       <div class="mg-progress-row">
         <div class="mg-progress-track">
           <div class="mg-progress-fill sink-fill" id="mgSinkProgressFill" style="width:0%"></div>
