@@ -8,7 +8,6 @@ import {
   registerHook,
   callHook,
   getModeKey,
-  isSettingsModalOpen,
   saveGrillState,
   saveBoardState,
   saveSinkState,
@@ -27,9 +26,6 @@ let resultTimerId = null;
 let keydownHandler = null;
 let pointerMoveHandler = null;
 let pointerUpHandler = null;
-let settingsPausedMinigameAt = null;
-let lastBoardFrameTs = null;
-let lastSinkFrameTs = null;
 
 function getMinigameStorageKey() {
   return getModeKey('burger_active_minigame');
@@ -43,7 +39,6 @@ function saveMinigameState() {
   const {
     type, slotIndex, produceKey, rawId, unwashedId,
     isDirty, isGlowing, startedAt, pausedAt, durationMs,
-    elapsedMs, scrubRate,
     clicks, targetClicks, cursorPos, cursorDir, cursorSpeed,
     greenStart, greenEnd, grillStep, grillTotalSteps,
     spots, status, isSuccess
@@ -51,7 +46,6 @@ function saveMinigameState() {
   localStorage.setItem(getMinigameStorageKey(), JSON.stringify({
     type, slotIndex, produceKey, rawId, unwashedId,
     isDirty, isGlowing, startedAt, pausedAt, durationMs,
-    elapsedMs, scrubRate,
     clicks, targetClicks, cursorPos, cursorDir, cursorSpeed,
     greenStart, greenEnd, grillStep, grillTotalSteps,
     spots, status, isSuccess
@@ -91,8 +85,6 @@ function cleanupLoopAndListeners() {
     window.removeEventListener('pointerup', pointerUpHandler);
     pointerUpHandler = null;
   }
-  lastBoardFrameTs = null;
-  lastSinkFrameTs = null;
 }
 
 function shiftStationTimersOnResume(pausedAtMs, resumeAtMs) {
@@ -126,49 +118,11 @@ function shiftStationTimersOnResume(pausedAtMs, resumeAtMs) {
   if (sinkChanged) saveSinkState();
 }
 
-export function pauseMinigameForSettings() {
-  if (!activeMinigame) return;
-  settingsPausedMinigameAt = Date.now();
-  if (rafId) {
-    cancelAnimationFrame(rafId);
-    rafId = null;
-  }
-  lastBoardFrameTs = null;
-  lastSinkFrameTs = null;
-  saveMinigameState();
-}
-
-export function resumeMinigameAfterSettings(deltaMs) {
-  const safeDelta = Math.max(0, Number(deltaMs) || (settingsPausedMinigameAt ? Date.now() - settingsPausedMinigameAt : 0));
-  settingsPausedMinigameAt = null;
-  if (!activeMinigame) return;
-
-  if (safeDelta > 0) {
-    if (typeof activeMinigame.startedAt === 'number') {
-      activeMinigame.startedAt += safeDelta;
-    }
-    if (typeof activeMinigame.pausedAt === 'number') {
-      activeMinigame.pausedAt += safeDelta;
-    }
-    saveMinigameState();
-  }
-
-  if (activeMinigame.status === 'playing') {
-    const overlay = document.getElementById('minigameOverlay');
-    if (overlay) {
-      if (activeMinigame.type === 'grill') buildGrillMinigameUI(overlay, activeMinigame);
-      else if (activeMinigame.type === 'board') buildBoardMinigameUI(overlay, activeMinigame);
-      else if (activeMinigame.type === 'sink') buildSinkMinigameUI(overlay, activeMinigame);
-    }
-  }
-}
-
 function closeMinigameOverlay(options = {}) {
   const { timedOut = false } = options;
   const pausedAtMs = activeMinigame?.pausedAt;
   cleanupLoopAndListeners();
   activeMinigame = null;
-  settingsPausedMinigameAt = null;
   clearSavedMinigameState();
 
   const overlay = document.getElementById('minigameOverlay');
@@ -192,7 +146,6 @@ function closeMinigameOverlay(options = {}) {
 export function abortMinigameOnReset() {
   cleanupLoopAndListeners();
   activeMinigame = null;
-  settingsPausedMinigameAt = null;
   clearSavedMinigameState();
   const overlay = document.getElementById('minigameOverlay');
   if (overlay) {
@@ -200,39 +153,6 @@ export function abortMinigameOnReset() {
     overlay.innerHTML = '';
   }
   document.body.classList.remove('minigame-open');
-}
-
-function getModeDifficultyConfig() {
-  const mode = state.currentGameMode;
-  if (mode === 'sandbox') {
-    return {
-      boardDurationMs: 12000,
-      sinkDurationMs: 12000,
-      boardClicksRange: [5, 8], // чуть меньше кликов
-      sinkScrubRate: 0.024, // мягче / быстрее стирание
-      grillWidths: [32, 24, 18],
-      grillSpeeds: [75, 100, 125]
-    };
-  }
-  if (mode === 'turbo') {
-    return {
-      boardDurationMs: 4000,
-      sinkDurationMs: 4000,
-      boardClicksRange: [10, 15], // выше требуемый темп кликов
-      sinkScrubRate: 0.011, // более плотная/сложная очистка за 4с
-      grillWidths: [17, 12, 8],
-      grillSpeeds: [130, 175, 220]
-    };
-  }
-  // casual (средний режим)
-  return {
-    boardDurationMs: 8000,
-    sinkDurationMs: 8000,
-    boardClicksRange: [7, 11],
-    sinkScrubRate: 0.016,
-    grillWidths: [24, 17, 11],
-    grillSpeeds: [92, 128, 165]
-  };
 }
 
 function getProduceParticleColors(produceKey) {
@@ -287,9 +207,8 @@ function spawnSinkWaterSplash(containerEl, xPct, yPct) {
 }
 
 function getGrillStageParams(stepIndex) {
-  const diff = getModeDifficultyConfig();
-  const widths = diff.grillWidths;
-  const speeds = diff.grillSpeeds;
+  const widths = [24, 17, 11];
+  const speeds = [105, 145, 185];
   const idx = Math.max(0, Math.min(2, stepIndex));
   const width = widths[idx];
   const start = 15 + Math.floor(Math.random() * (85 - width - 15));
@@ -459,7 +378,7 @@ function buildGrillMinigameUI(overlay, mg) {
     if (e) {
       e.stopPropagation();
     }
-    if (isSettingsModalOpen() || !activeMinigame || activeMinigame.status !== 'playing') return;
+    if (!activeMinigame || activeMinigame.status !== 'playing') return;
 
     const hit = activeMinigame.cursorPos >= activeMinigame.greenStart && activeMinigame.cursorPos <= activeMinigame.greenEnd;
     if (!hit) {
@@ -500,7 +419,6 @@ function buildGrillMinigameUI(overlay, mg) {
   overlay.querySelector('#mgGrillActionBtn')?.addEventListener('pointerdown', triggerAttempt);
 
   keydownHandler = (e) => {
-    if (isSettingsModalOpen()) return;
     if (e.code === 'Space' || e.key === ' ') {
       e.preventDefault();
       e.stopPropagation();
@@ -515,7 +433,6 @@ function buildGrillMinigameUI(overlay, mg) {
   let lastTs = performance.now();
   const loop = (nowTs) => {
     if (!activeMinigame || activeMinigame.status !== 'playing') return;
-    if (isSettingsModalOpen()) return;
     const dt = Math.min(0.1, (nowTs - lastTs) / 1000);
     lastTs = nowTs;
 
@@ -541,12 +458,11 @@ function buildBoardMinigameUI(overlay, mg) {
   const imgSrc = cfg ? cfg.rawImage : '';
   const glowClass = mg.isGlowing ? 'orange-glow-item' : '';
   const dirtyClass = mg.isDirty ? 'unwashed-filter' : '';
-  if (typeof mg.elapsedMs !== 'number') mg.elapsedMs = 0;
 
   overlay.innerHTML = `
     <div class="mg-window mg-theme-board" role="dialog" aria-modal="true">
       <div class="mg-header mg-header-centered">
-        <span class="mg-timer" id="mgBoardTimer">${(Math.max(0, mg.durationMs - mg.elapsedMs) / 1000).toFixed(2)}s</span>
+        <span class="mg-timer" id="mgBoardTimer">5.00s</span>
       </div>
       <div class="mg-progress-row">
         <div class="mg-progress-track">
@@ -570,7 +486,7 @@ function buildBoardMinigameUI(overlay, mg) {
     if (e) {
       e.stopPropagation();
     }
-    if (isSettingsModalOpen() || !activeMinigame || activeMinigame.status !== 'playing') return;
+    if (!activeMinigame || activeMinigame.status !== 'playing') return;
 
     activeMinigame.clicks = Math.min(activeMinigame.targetClicks, activeMinigame.clicks + 1);
     playSound(SOUNDS.chop);
@@ -596,7 +512,6 @@ function buildBoardMinigameUI(overlay, mg) {
   tapArea?.addEventListener('pointerdown', handleChopTap);
 
   keydownHandler = (e) => {
-    if (isSettingsModalOpen()) return;
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
@@ -604,15 +519,10 @@ function buildBoardMinigameUI(overlay, mg) {
   };
   window.addEventListener('keydown', keydownHandler, true);
 
-  lastBoardFrameTs = performance.now();
-  const loop = (nowTs) => {
+  const loop = () => {
     if (!activeMinigame || activeMinigame.status !== 'playing') return;
-    if (isSettingsModalOpen()) return;
-    const dtMs = Math.min(100, Math.max(0, nowTs - (lastBoardFrameTs || nowTs)));
-    lastBoardFrameTs = nowTs;
-    activeMinigame.elapsedMs = (activeMinigame.elapsedMs || 0) + dtMs;
-
-    const remainingMs = Math.max(0, activeMinigame.durationMs - activeMinigame.elapsedMs);
+    const elapsed = Date.now() - activeMinigame.startedAt;
+    const remainingMs = Math.max(0, activeMinigame.durationMs - elapsed);
     const timerEl = document.getElementById('mgBoardTimer');
     if (timerEl) {
       timerEl.innerText = `${(remainingMs / 1000).toFixed(2)}s`;
@@ -632,16 +542,15 @@ function buildBoardMinigameUI(overlay, mg) {
 function buildSinkMinigameUI(overlay, mg) {
   const cfg = SINK_WASHABLE_ITEMS[mg.unwashedId];
   const imgSrc = cfg ? cfg.rawImage : '';
-  if (typeof mg.elapsedMs !== 'number') mg.elapsedMs = 0;
 
   const spotsHtml = mg.spots.map((sp, idx) => `
-    <div class="mg-dirt-spot" data-spot-idx="${idx}" style="left:${sp.x}%; top:${sp.y}%; width:${sp.radius * 2}px; height:${sp.radius * 2}px; opacity:${sp.hp}; display:${sp.hp <= 0 ? 'none' : 'block'}; transform: translate(-50%, -50%) scale(${0.35 + sp.hp * 0.65});"></div>
+    <div class="mg-dirt-spot" data-spot-idx="${idx}" style="left:${sp.x}%; top:${sp.y}%; width:${sp.radius * 2}px; height:${sp.radius * 2}px; opacity:${sp.hp}; transform: translate(-50%, -50%) scale(${0.35 + sp.hp * 0.65});"></div>
   `).join('');
 
   overlay.innerHTML = `
     <div class="mg-window mg-theme-sink" role="dialog" aria-modal="true">
       <div class="mg-header mg-header-centered">
-        <span class="mg-timer" id="mgSinkTimer">${(Math.max(0, mg.durationMs - mg.elapsedMs) / 1000).toFixed(1)}s</span>
+        <span class="mg-timer" id="mgSinkTimer">10.0s</span>
       </div>
       <div class="mg-progress-row">
         <div class="mg-progress-track">
@@ -683,7 +592,7 @@ function buildSinkMinigameUI(overlay, mg) {
   updateProgressUI();
 
   const scrubAtClientPos = (clientX, clientY) => {
-    if (isSettingsModalOpen() || !activeMinigame || activeMinigame.status !== 'playing' || !sinkArea || !spotsLayer) return;
+    if (!activeMinigame || activeMinigame.status !== 'playing' || !sinkArea || !spotsLayer) return;
     const areaRect = sinkArea.getBoundingClientRect();
     const relX = Math.max(0, Math.min(areaRect.width, clientX - areaRect.left));
     const relY = Math.max(0, Math.min(areaRect.height, clientY - areaRect.top));
@@ -695,7 +604,6 @@ function buildSinkMinigameUI(overlay, mg) {
     }
 
     const layerRect = spotsLayer.getBoundingClientRect();
-    const stepPower = activeMinigame.scrubRate || 0.016;
     let scrubbedAny = false;
 
     activeMinigame.spots.forEach((spot, idx) => {
@@ -706,7 +614,7 @@ function buildSinkMinigameUI(overlay, mg) {
       const hitRadius = spot.radius + 14;
 
       if (dist <= hitRadius) {
-        spot.hp = Math.max(0, spot.hp - stepPower);
+        spot.hp = Math.max(0, spot.hp - 0.015);
         scrubbedAny = true;
         const spotEl = spotsLayer.querySelector(`[data-spot-idx="${idx}"]`);
         if (spotEl) {
@@ -741,7 +649,7 @@ function buildSinkMinigameUI(overlay, mg) {
   });
 
   pointerMoveHandler = (e) => {
-    if (isSettingsModalOpen() || !activeMinigame || activeMinigame.status !== 'playing') return;
+    if (!activeMinigame || activeMinigame.status !== 'playing') return;
     if (e.pointerType === 'mouse' || isPointerDown) {
       scrubAtClientPos(e.clientX, e.clientY);
     }
@@ -755,7 +663,6 @@ function buildSinkMinigameUI(overlay, mg) {
   window.addEventListener('pointerup', pointerUpHandler);
 
   keydownHandler = (e) => {
-    if (isSettingsModalOpen()) return;
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
@@ -763,15 +670,10 @@ function buildSinkMinigameUI(overlay, mg) {
   };
   window.addEventListener('keydown', keydownHandler, true);
 
-  lastSinkFrameTs = performance.now();
-  const loop = (nowTs) => {
+  const loop = () => {
     if (!activeMinigame || activeMinigame.status !== 'playing') return;
-    if (isSettingsModalOpen()) return;
-    const dtMs = Math.min(100, Math.max(0, nowTs - (lastSinkFrameTs || nowTs)));
-    lastSinkFrameTs = nowTs;
-    activeMinigame.elapsedMs = (activeMinigame.elapsedMs || 0) + dtMs;
-
-    const remainingMs = Math.max(0, activeMinigame.durationMs - activeMinigame.elapsedMs);
+    const elapsed = Date.now() - activeMinigame.startedAt;
+    const remainingMs = Math.max(0, activeMinigame.durationMs - elapsed);
     const timerEl = document.getElementById('mgSinkTimer');
     if (timerEl) {
       timerEl.innerText = `${(remainingMs / 1000).toFixed(1)}s`;
@@ -819,11 +721,8 @@ function mountMinigame(mg) {
 
 export function tryStartStationMinigame(type, slotIndex) {
   if (!state.minigamesEnabled) return false;
-  if (isSettingsModalOpen()) return false;
   if (activeMinigame) return false;
   if (Math.random() >= MINIGAME_TRIGGER_CHANCE) return false;
-
-  const diff = getModeDifficultyConfig();
 
   if (type === 'grill') {
     const slot = state.grillSlots[slotIndex];
@@ -853,8 +752,7 @@ export function tryStartStationMinigame(type, slotIndex) {
   if (type === 'board') {
     const slot = state.boardSlots[slotIndex];
     if (!slot) return false;
-    const [minC, maxC] = diff.boardClicksRange;
-    const randomTargetClicks = minC + Math.floor(Math.random() * (maxC - minC + 1));
+    const randomTargetClicks = 7 + Math.floor(Math.random() * 5);
     mountMinigame({
       type: 'board',
       slotIndex,
@@ -862,8 +760,7 @@ export function tryStartStationMinigame(type, slotIndex) {
       isDirty: Boolean(slot.isDirty),
       isGlowing: Boolean(slot.isGlowing),
       startedAt: Date.now(),
-      durationMs: diff.boardDurationMs,
-      elapsedMs: 0,
+      durationMs: 5000,
       clicks: 0,
       targetClicks: randomTargetClicks,
       status: 'playing',
@@ -892,9 +789,7 @@ export function tryStartStationMinigame(type, slotIndex) {
       isDirty: true,
       isGlowing: false,
       startedAt: Date.now(),
-      durationMs: diff.sinkDurationMs,
-      elapsedMs: 0,
-      scrubRate: diff.sinkScrubRate,
+      durationMs: 10000,
       spots,
       status: 'playing',
       isSuccess: false
@@ -955,5 +850,3 @@ export function restoreActiveMinigameIfNeeded() {
 registerHook('isMinigameActive', isMinigameActive);
 registerHook('tryStartStationMinigame', tryStartStationMinigame);
 registerHook('abortMinigameOnReset', abortMinigameOnReset);
-registerHook('pauseMinigameForSettings', pauseMinigameForSettings);
-registerHook('resumeMinigameAfterSettings', resumeMinigameAfterSettings);
