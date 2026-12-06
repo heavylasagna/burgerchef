@@ -5,7 +5,10 @@ import {
   enforceActiveToastLimit,
   loadModeData,
   updateMoneyDisplay,
-  showToast
+  showToast,
+  appendActivityLog,
+  removeLogEntry,
+  clearLogTab
 } from './state.js';
 import {
   SOUNDS,
@@ -64,6 +67,197 @@ import { restoreActiveMinigameIfNeeded } from './minigames.js';
 
 registerHook('showToast', showToast);
 
+let activeActivityLogTab = 'orders';
+let isLoggingEveryAction = false;
+
+function escapeHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function describeClickedElement(target) {
+  if (!target || !(target instanceof Element)) return null;
+  if (target.closest('#activityLogModal')) return null;
+
+  const el = target.closest(
+    'button, .recipe-tab, .panel-tab-btn, .ingredient-card, .sauce-chip, .grill-slot, .layer-item, .shop-item-card, .inventory-item-card, .quest-card, .recipe-card, .top-order-widget, .wallet-widget, .modal-overlay, input, [role="button"]'
+  ) || target;
+
+  const id = el.id ? `#${el.id}` : '';
+  const text = (el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 40);
+  const title = el.getAttribute('title') || el.getAttribute('aria-label') || '';
+  const label = text || title || id || el.tagName.toLowerCase();
+
+  if (el.classList.contains('grill-slot')) {
+    const idx = Number(el.dataset.index) + 1;
+    return `Clicked ${state.currentScreen} slot #${idx}`;
+  }
+  if (el.classList.contains('ingredient-card')) {
+    const name = el.querySelector('.ingredient-name')?.textContent?.trim() || label;
+    return `Clicked ingredient card: ${name}`;
+  }
+  if (el.classList.contains('sauce-chip')) {
+    return `Clicked sauce: ${label}`;
+  }
+  if (el.classList.contains('recipe-tab') || el.classList.contains('panel-tab-btn')) {
+    return `Switched tab to "${label}"`;
+  }
+  if (el.classList.contains('modal-overlay')) {
+    return `Clicked outside modal (${id || 'overlay'})`;
+  }
+  return `Clicked "${label}"${id ? ` (${id})` : ''}`;
+}
+
+function initEveryActionLogger() {
+  document.addEventListener('click', (e) => {
+    if (isLoggingEveryAction) return;
+    const desc = describeClickedElement(e.target);
+    if (!desc) return;
+    isLoggingEveryAction = true;
+    try {
+      appendActivityLog(desc);
+    } finally {
+      isLoggingEveryAction = false;
+    }
+  }, true);
+}
+
+function formatServedHtmlForLog(entry) {
+  if (Array.isArray(entry.servedItems) && entry.servedItems.length > 0) {
+    return entry.servedItems
+      .map(item => item.isWrong
+        ? `<span class="log-wrong-item">${escapeHtml(item.label)}</span>`
+        : escapeHtml(item.label))
+      .join(', ');
+  }
+  return escapeHtml(entry.servedText || 'Nothing');
+}
+
+function renderActivityLogModal() {
+  const body = document.getElementById('activityLogBody');
+  const clearBtn = document.getElementById('clearActivityLogBtn');
+  const tabOrders = document.getElementById('logTabOrders');
+  const tabActivity = document.getElementById('logTabActivity');
+
+  tabOrders?.classList.toggle('active', activeActivityLogTab === 'orders');
+  tabActivity?.classList.toggle('active', activeActivityLogTab === 'activity');
+
+  if (!body) return;
+
+  if (activeActivityLogTab === 'orders') {
+    const entries = Array.isArray(state.orderLogs) ? state.orderLogs : [];
+    if (clearBtn) clearBtn.disabled = entries.length === 0;
+
+    if (entries.length === 0) {
+      body.innerHTML = `<div class="log-empty-state">No order logs yet</div>`;
+      return;
+    }
+
+    body.innerHTML = entries.map(entry => {
+      const statusClass = ['success', 'warning', 'error', 'info'].includes(entry.status) ? entry.status : 'info';
+      const servedHtml = formatServedHtmlForLog(entry);
+      return `
+        <div class="log-entry-card ${statusClass}" data-log-id="${escapeHtml(entry.id)}">
+          <div class="log-entry-main">
+            <div class="log-entry-title">${escapeHtml(entry.recipeName || 'Order')}</div>
+            <div class="log-entry-line"><strong>Client trait:</strong> ${escapeHtml(entry.clientTrait || 'None')}</div>
+            <div class="log-entry-line"><strong>Served:</strong> ${servedHtml}</div>
+            <div class="log-entry-line"><strong>Reward:</strong> ${escapeHtml(entry.rewardText || 'Skipped')}</div>
+          </div>
+          <div class="log-entry-side">
+            <span class="log-entry-time">${escapeHtml(entry.time || '')}</span>
+            <button type="button" class="log-entry-remove-btn" title="Remove entry" data-remove-log-id="${escapeHtml(entry.id)}" data-remove-log-tab="orders">✕</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  } else {
+    const entries = Array.isArray(state.activityLogs) ? state.activityLogs : [];
+    if (clearBtn) clearBtn.disabled = entries.length === 0;
+
+    if (entries.length === 0) {
+      body.innerHTML = `<div class="log-empty-state">No actions recorded yet</div>`;
+      return;
+    }
+
+    body.innerHTML = entries.map(entry => `
+      <div class="log-plain-row" data-log-id="${escapeHtml(entry.id)}">
+        <span class="log-plain-text">${escapeHtml(entry.text || '')}</span>
+        <div class="log-entry-side">
+          <span class="log-entry-time">${escapeHtml(entry.time || '')}</span>
+          <button type="button" class="log-entry-remove-btn" title="Remove entry" data-remove-log-id="${escapeHtml(entry.id)}" data-remove-log-tab="activity">✕</button>
+        </div>
+      </div>
+    `).join('');
+  }
+}
+
+function initActivityLogModalFeature() {
+  const modal = document.getElementById('activityLogModal');
+  const openBtn = document.getElementById('openActivityLogBtn');
+  const closeBtn = document.getElementById('closeActivityLogModal');
+  const clearBtn = document.getElementById('clearActivityLogBtn');
+  const tabOrders = document.getElementById('logTabOrders');
+  const tabActivity = document.getElementById('logTabActivity');
+  const body = document.getElementById('activityLogBody');
+
+  openBtn?.addEventListener('click', () => {
+    playSound(SOUNDS.buttons);
+    renderActivityLogModal();
+    modal?.classList.add('open');
+    document.body.classList.add('modal-open');
+  });
+
+  closeBtn?.addEventListener('click', () => {
+    playSound(SOUNDS.buttons);
+    modal?.classList.remove('open');
+    if (!document.querySelector('.modal-overlay.open')) {
+      document.body.classList.remove('modal-open');
+    }
+    positionMusicToast();
+  });
+
+  tabOrders?.addEventListener('click', () => {
+    playSound(SOUNDS.buttons);
+    activeActivityLogTab = 'orders';
+    renderActivityLogModal();
+  });
+
+  tabActivity?.addEventListener('click', () => {
+    playSound(SOUNDS.buttons);
+    activeActivityLogTab = 'activity';
+    renderActivityLogModal();
+  });
+
+  clearBtn?.addEventListener('click', () => {
+    const tabName = activeActivityLogTab === 'orders' ? 'Orders' : 'Other actions';
+    if (!confirm(`⚠️ Clear all logs in "${tabName}"?`)) return;
+    playSound(SOUNDS.buttons);
+    clearLogTab(activeActivityLogTab);
+    renderActivityLogModal();
+  });
+
+  body?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-remove-log-id]');
+    if (!btn) return;
+    e.stopPropagation();
+    const entryId = btn.getAttribute('data-remove-log-id');
+    const tab = btn.getAttribute('data-remove-log-tab') || activeActivityLogTab;
+    playSound(SOUNDS.buttons);
+    removeLogEntry(tab, entryId);
+    renderActivityLogModal();
+  });
+
+  registerHook('onLogsUpdated', () => {
+    if (modal?.classList.contains('open')) {
+      renderActivityLogModal();
+    }
+  });
+}
+
 function initOpacityToggle() {
   const bottomPanel = document.getElementById('bottomPanel');
   document.querySelectorAll('.panel:not(.bottom-panel) .panel-title').forEach(title => {
@@ -107,6 +301,8 @@ document.addEventListener('DOMContentLoaded', () => {
   loadModeData();
   initOpacityToggle();
   initModalsAndSettings();
+  initActivityLogModalFeature();
+  initEveryActionLogger();
 
   document.getElementById('switchToAssemblyBtn')?.addEventListener('click', () => switchScreen('assembly'));
   document.getElementById('switchToGrillBtn')?.addEventListener('click', () => switchScreen('grill'));
