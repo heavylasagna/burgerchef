@@ -498,6 +498,10 @@ export function returnBurgerLayerToStock(layer) {
   addProducedItemToStock(key, { isDirty: Boolean(layer.isDirty), isGlowing: Boolean(layer.isGlowing) });
 }
 
+export function consumePreparedItemPreferClean(stockId) {
+  return consumeStockUnitWithPriority(stockId);
+}
+
 export function enforceActiveToastLimit(container) {
   if (!container) return;
   const toasts = Array.from(container.children);
