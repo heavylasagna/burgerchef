@@ -1095,7 +1095,7 @@ body.ui-hidden .top-order-widget {
   position: absolute;
   left: 10%;
   right: 10%;
-  bottom: -4px;
+  bottom: 4px;
   height: 16px;
   pointer-events: none;
   overflow: visible;
@@ -1107,7 +1107,7 @@ body.ui-hidden .top-order-widget {
   border-radius: 50%;
   background: radial-gradient(circle at 32% 30%, #fff59d 0%, #ffd54f 52%, rgba(255, 179, 0, 0.85) 100%);
   box-shadow: 0 0 4px rgba(255, 213, 79, 0.55);
-  animation: oilBubblePop 0.55s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  animation: oilBubblePop 0.38s cubic-bezier(0.22, 1, 0.36, 1) infinite;
 }
 
 @keyframes oilBubblePop {
@@ -2376,7 +2376,7 @@ input[type="range"]::-webkit-slider-thumb {
   }
 
   .grill-oil-bubble-container {
-    bottom: -3px;
+    bottom: 3px;
     height: 12px;
   }
 }
