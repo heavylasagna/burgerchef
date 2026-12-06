@@ -258,7 +258,7 @@ function computeCustomerTurboTimer(traits, ingredientCount) {
 }
 
 function formatCustomerTraitsLabel(traits) {
-  if (!Array.isArray(traits) || traits.length === 0) return 'Regular';
+  if (!Array.isArray(traits) || traits.length === 0) return 'None';
   return traits
     .map(id => {
       const t = CUSTOMER_TRAITS[id];
@@ -267,62 +267,61 @@ function formatCustomerTraitsLabel(traits) {
     .join(', ');
 }
 
-function formatBurgerLayersSummary(layers) {
-  if (!Array.isArray(layers) || layers.length === 0) return 'Empty burger';
-  return layers
-    .map(layer => {
-      const baseName = layer.name || layer.id || 'Layer';
-      const flags = [];
-      if (layer.isDirty) flags.push('dirty');
-      if (layer.isRaw) flags.push('raw');
-      if (layer.isGlowing) flags.push('shiny');
-      return flags.length > 0 ? `${baseName} [${flags.join(', ')}]` : baseName;
-    })
-    .join(' → ');
+function getLayerProcessingState(layer) {
+  if (layer.isDirty) return 'dirty';
+  if (layer.isRaw || Boolean(RAW_TO_COOKED_RECIPE_ITEM[layer.id])) return 'raw';
+  if (layer.isGlowing) return 'shiny';
+  if (['beef-patty', 'chicken-patty', 'fish-patty', 'hashbrown', 'fried-bacon', 'fried-egg', 'champignons'].includes(layer.id)) {
+    return 'cooked';
+  }
+  return 'clean';
 }
 
-function buildOrderEvaluationNotes({
-  burgerLayers,
-  targetIds,
-  isCorrect,
-  isPoisoned,
-  modestForgivesFlaw,
-  capriciousComplains,
-  isMixedOrderMatch,
-  discrepancies,
-  exceedsMaxDiscrepancies,
-  partialMatch,
-  isCritic,
-  timedOut = false,
-  skipped = false
-}) {
-  if (timedOut) {
-    return ['Patience timer expired before serving'];
-  }
-  if (skipped) {
-    return ['Order skipped by player'];
+function buildServedLayersForLog(burgerLayers, targetIds = []) {
+  if (!Array.isArray(burgerLayers) || burgerLayers.length === 0) {
+    return { servedText: 'Nothing', servedItems: [] };
   }
 
-  const notes = [];
-  if (isPoisoned) notes.push('Food poisoning (raw or dirty ingredients)');
-  if (burgerLayers.some(l => Boolean(l.isDirty))) notes.push('Contained unwashed/dirty ingredients');
-  if (hasRawCookedMismatch(burgerLayers)) notes.push('Contained uncooked/raw items');
-  if (isMixedOrderMatch) notes.push('Mixed layer sequence');
-  if (exceedsMaxDiscrepancies) {
-    notes.push(`Too many recipe discrepancies (${discrepancies} > 3)`);
-  } else if (discrepancies > 0) {
-    notes.push(`Recipe discrepancies: ${discrepancies}`);
-  }
-  if (capriciousComplains) notes.push('Capricious customer complained');
-  if (modestForgivesFlaw) notes.push('Modest customer forgave imperfections');
-  if (isCritic && isCorrect) notes.push('Critic fully satisfied');
-  if (isCorrect && !partialMatch && !isMixedOrderMatch && !modestForgivesFlaw && notes.length === 0) {
-    notes.push('Exact match with order');
-  }
-  if (!isCorrect && notes.length === 0) {
-    notes.push('Did not match customer requirements');
-  }
-  return notes;
+  const normalizedTarget = Array.isArray(targetIds) ? targetIds : [];
+  const targetRemainingCounts = {};
+  normalizedTarget.forEach(id => {
+    targetRemainingCounts[id] = (targetRemainingCounts[id] || 0) + 1;
+  });
+
+  const servedItems = burgerLayers.map((layer, idx) => {
+    const baseName = layer.name || layer.id || 'Item';
+    const proc = getLayerProcessingState(layer);
+    const normalizedId = normalizeIngredientIdForOrder(layer.id);
+
+    const isRawOrDirty = Boolean(layer.isDirty) || proc === 'raw';
+    const expectedAtPos = normalizedTarget[idx];
+    const hasExpectedMatch = (targetRemainingCounts[normalizedId] || 0) > 0;
+
+    let isWrong = false;
+    if (normalizedTarget.length > 0) {
+      if (isRawOrDirty) {
+        isWrong = true;
+      } else if (expectedAtPos && expectedAtPos === normalizedId) {
+        targetRemainingCounts[normalizedId] -= 1;
+      } else if (hasExpectedMatch) {
+        targetRemainingCounts[normalizedId] -= 1;
+      } else {
+        isWrong = true;
+      }
+    } else if (isRawOrDirty) {
+      isWrong = true;
+    }
+
+    return {
+      label: `${baseName} (${proc})`,
+      isWrong
+    };
+  });
+
+  return {
+    servedText: servedItems.map(i => i.label).join(', '),
+    servedItems
+  };
 }
 
 export function stopIndecisiveDiceLoop() {
@@ -370,12 +369,7 @@ export function startIndecisiveDiceLoop() {
       localStorage.setItem(getModeKey('current_active_order'), JSON.stringify(state.currentActiveOrder));
       playSound(SOUNDS.notification);
       showToast('Order Changed! 🎲', `Customer now wants ${state.currentActiveOrder.name}${extraTimeMsg}`, 'warning', false);
-      appendActivityLog({
-        status: 'warning',
-        title: 'Indecisive Customer Changed Order',
-        details: `${oldName} → ${state.currentActiveOrder.name}${extraTimeMsg}`,
-        meta: ['Order', '🎲 Indecisive']
-      });
+      appendActivityLog(`Indecisive customer changed order: ${oldName} → ${state.currentActiveOrder.name}${extraTimeMsg}`);
       if (state.currentGameMode === 'turbo') updateOrderWidgetsText(state.currentActiveOrder.name, formatTime(state.currentTurboTimeLeft));
       else updateOrderWidgetsText(state.currentActiveOrder.name);
     }
@@ -433,12 +427,7 @@ export function triggerRandomOrder() {
     state.timeUntilNextOrder = getRandomTimeForSpeed(speed);
     localStorage.setItem(getModeKey('time_until_next_order'), state.timeUntilNextOrder);
   }
-  appendActivityLog({
-    status: 'info',
-    title: `New Order: ${chosenName}`,
-    details: `Customer: ${formatCustomerTraitsLabel(traits)}`,
-    meta: ['Order', ...traits.map(id => CUSTOMER_TRAITS[id]?.name || id)]
-  });
+  appendActivityLog(`New order appeared: ${chosenName} (traits: ${formatCustomerTraitsLabel(traits)})`);
   startIndecisiveDiceLoop();
   playSound(SOUNDS.order);
   updateActionButtonsVisibility();
@@ -476,14 +465,19 @@ function calculateGlowingBonus(burgerLayers) {
   if (state.currentGameMode === 'sandbox') return 0;
   const mult = state.currentGameMode === 'turbo' ? 1.1 : getOrderMultiplier();
   let bonus = 0;
+  let shinyCount = 0;
   burgerLayers.forEach(layer => {
     if (!layer.isGlowing) return;
+    shinyCount += 1;
     const priceKey = layer.stockKey || (layer.isRaw && layer.rawId ? layer.rawId : layer.id);
     const fallbackKey = normalizeIngredientIdForOrder(priceKey);
     const itemPrice = ITEM_PRICES[priceKey] ?? ITEM_PRICES[fallbackKey] ?? 3;
     bonus += Math.max(1.5, itemPrice * 0.65) * mult;
   });
-  return Math.round(bonus * 100) / 100;
+  return {
+    amount: Math.round(bonus * 100) / 100,
+    count: shinyCount
+  };
 }
 
 function areIngredientsSetEqual(arrA, arrB) {
@@ -527,7 +521,7 @@ export function checkOrderSubmission() {
     traits: Array.isArray(state.currentActiveOrder.traits) ? [...state.currentActiveOrder.traits] : []
   };
   const burgerSnapshot = state.currentBurger.map(l => ({ ...l }));
-  const burgerSummary = formatBurgerLayersSummary(burgerSnapshot);
+  const { servedText, servedItems } = buildServedLayersForLog(burgerSnapshot, orderSnapshot.ids);
   const traitsLabel = formatCustomerTraitsLabel(orderSnapshot.traits);
 
   const normalizedIds = burgerSnapshot.map(i => normalizeIngredientIdForOrder(i.id));
@@ -561,7 +555,7 @@ export function checkOrderSubmission() {
   const capriciousComplains = isCapricious && isCorrect && !isPoisoned && (hasAnyDirty || hasAnyRawMismatch || isMixedOrderMatch || discrepancies > 0) && Math.random() < 0.60;
 
   const cost = getBurgerCost(burgerSnapshot);
-  const glowBonus = calculateGlowingBonus(burgerSnapshot);
+  const { amount: glowBonus, count: shinyCount } = calculateGlowingBonus(burgerSnapshot);
   const penaltyFactor = Math.max(0.25, 1 - getCharmPenaltyDiscount());
 
   const advanceToNextOrder = () => {
@@ -598,6 +592,9 @@ export function checkOrderSubmission() {
     callHook('trackQuestProgress', 'make_burgers', 1);
     const partialMatch = !modestForgivesFlaw && discrepancies > 0;
     let totalPayout = 0;
+    let baseReward = 0;
+    let criticBonusAmount = 0;
+    let vipBonusAmount = 0;
 
     if (state.currentGameMode !== 'sandbox') {
       let reward = Math.round(cost * getOrderMultiplier() * 100) / 100;
@@ -610,16 +607,21 @@ export function checkOrderSubmission() {
         reward = Math.round(reward * (charmLv >= 3 ? 0.95 : (charmLv === 2 ? 0.85 : 0.75)) * 100) / 100;
       }
       reward = Math.round(reward * getCriticRewardMultiplier() * 100) / 100;
+      baseReward = reward;
       consumeCriticModifierAfterOrder();
-      if (isCritic) reward += getCriticBonusOrFineAmount(cost);
+      if (isCritic) {
+        criticBonusAmount = getCriticBonusOrFineAmount(cost);
+        reward += criticBonusAmount;
+      }
       if (isVip) {
         if (state.currentGameMode === 'turbo') {
           const totalAllowed = Math.max(1, computeCustomerTurboTimer(traits, targetIds.length));
           const speedRatio = Math.max(0, Math.min(1, state.currentTurboTimeLeft / totalAllowed));
-          reward += 3.0 + Math.round(speedRatio * 7.0 * 100) / 100;
+          vipBonusAmount = 3.0 + Math.round(speedRatio * 7.0 * 100) / 100;
         } else {
-          reward += Math.round(2.5 * getOrderMultiplier() * 100) / 100;
+          vipBonusAmount = Math.round(2.5 * getOrderMultiplier() * 100) / 100;
         }
+        reward += vipBonusAmount;
       }
       reward += glowBonus;
       totalPayout = Math.round(reward * 100) / 100;
@@ -646,26 +648,20 @@ export function checkOrderSubmission() {
     else if (partialMatch) showToast('Order Complete!', `Reduced reward due to mismatched recipe.${glowSuffix}`, 'warning', false);
     else showToast('Order Complete!', `${orderSnapshot.name} served successfully!${glowSuffix}`, 'success', false);
 
-    const notes = buildOrderEvaluationNotes({
-      burgerLayers: burgerSnapshot,
-      targetIds,
-      isCorrect: true,
-      isPoisoned: false,
-      modestForgivesFlaw,
-      capriciousComplains: false,
-      isMixedOrderMatch,
-      discrepancies,
-      exceedsMaxDiscrepancies: false,
-      partialMatch,
-      isCritic
-    });
+    let rewardBreakdown = state.currentGameMode === 'sandbox' ? '$0 (Sandbox)' : `$${baseReward.toFixed(2)}`;
+    if (state.currentGameMode !== 'sandbox') {
+      if (glowBonus > 0) rewardBreakdown += ` + $${glowBonus.toFixed(2)} (shiny ingredients x${shinyCount})`;
+      if (criticBonusAmount > 0) rewardBreakdown += ` + $${criticBonusAmount.toFixed(2)} (Critic's bonus)`;
+      if (vipBonusAmount > 0) rewardBreakdown += ` + $${vipBonusAmount.toFixed(2)} (VIP tip)`;
+    }
 
-    const payoutLabel = state.currentGameMode === 'sandbox' ? 'Sandbox' : `+$${totalPayout.toFixed(2)}`;
     appendOrderLog({
       status: partialMatch ? 'warning' : 'success',
-      title: `${orderSnapshot.name} — ${partialMatch ? 'Accepted (Partial)' : 'Served'} (${payoutLabel})`,
-      details: `Client: ${traitsLabel} • Burger: ${burgerSummary} • Notes: ${notes.join('; ')}`,
-      meta: [payoutLabel, traitsLabel, `${burgerSnapshot.length} layers`]
+      recipeName: orderSnapshot.name,
+      clientTrait: traitsLabel,
+      servedText,
+      servedItems,
+      rewardText: rewardBreakdown
     });
 
     if (state.currentGameMode === 'turbo') triggerRandomOrder();
@@ -703,26 +699,13 @@ export function checkOrderSubmission() {
     else if (exceedsMaxDiscrepancies) showToast('Order Rejected!', `Too many discrepancies (${discrepancies} > 3). -$${penalty.toFixed(2)} penalty`, 'error', false);
     else showToast('Wrong order!', `-$${penalty.toFixed(2)} penalty`, 'error', false);
 
-    const notes = buildOrderEvaluationNotes({
-      burgerLayers: burgerSnapshot,
-      targetIds,
-      isCorrect: false,
-      isPoisoned,
-      modestForgivesFlaw: false,
-      capriciousComplains,
-      isMixedOrderMatch,
-      discrepancies,
-      exceedsMaxDiscrepancies,
-      partialMatch: false,
-      isCritic
-    });
-
-    const penaltyLabel = state.currentGameMode === 'sandbox' ? 'Sandbox' : `-$${penalty.toFixed(2)}`;
     appendOrderLog({
       status: 'error',
-      title: `${orderSnapshot.name} — Rejected (${penaltyLabel})`,
-      details: `Client: ${traitsLabel} • Burger: ${burgerSummary} • Issues: ${notes.join('; ')}`,
-      meta: [penaltyLabel, traitsLabel, `${burgerSnapshot.length} layers`]
+      recipeName: orderSnapshot.name,
+      clientTrait: traitsLabel,
+      servedText,
+      servedItems,
+      rewardText: 'Skipped'
     });
 
     consumeCriticModifierAfterOrder();
@@ -767,9 +750,11 @@ export function handleSkipOrderClick() {
       if (activeOrderSnapshot) {
         appendOrderLog({
           status: 'error',
-          title: `${activeOrderSnapshot.name} — Skipped Critic (-$${penalty.toFixed(2)})`,
-          details: `Client: ${formatCustomerTraitsLabel(activeOrderSnapshot.traits)} • Penalty & 50% discount applied`,
-          meta: [`-$${penalty.toFixed(2)}`, formatCustomerTraitsLabel(activeOrderSnapshot.traits)]
+          recipeName: activeOrderSnapshot.name,
+          clientTrait: formatCustomerTraitsLabel(activeOrderSnapshot.traits),
+          servedText: 'Nothing',
+          servedItems: [],
+          rewardText: 'Skipped'
         });
       }
       state.currentActiveOrder = null;
@@ -792,9 +777,11 @@ export function handleSkipOrderClick() {
       if (activeOrderSnapshot) {
         appendOrderLog({
           status: 'error',
-          title: `${activeOrderSnapshot.name} — Skipped (-$${penalty.toFixed(2)})`,
-          details: `Client: ${formatCustomerTraitsLabel(activeOrderSnapshot.traits)} • Turbo skip penalty`,
-          meta: [`-$${penalty.toFixed(2)}`, formatCustomerTraitsLabel(activeOrderSnapshot.traits)]
+          recipeName: activeOrderSnapshot.name,
+          clientTrait: formatCustomerTraitsLabel(activeOrderSnapshot.traits),
+          servedText: 'Nothing',
+          servedItems: [],
+          rewardText: 'Skipped'
         });
       }
       consumeCriticModifierAfterOrder();
@@ -805,9 +792,11 @@ export function handleSkipOrderClick() {
       if (activeOrderSnapshot) {
         appendOrderLog({
           status: 'warning',
-          title: `${activeOrderSnapshot.name} — Skipped`,
-          details: `Client: ${formatCustomerTraitsLabel(activeOrderSnapshot.traits)} • Skipped without reward`,
-          meta: ['No reward', formatCustomerTraitsLabel(activeOrderSnapshot.traits)]
+          recipeName: activeOrderSnapshot.name,
+          clientTrait: formatCustomerTraitsLabel(activeOrderSnapshot.traits),
+          servedText: 'Nothing',
+          servedItems: [],
+          rewardText: 'Skipped'
         });
       }
       consumeCriticModifierAfterOrder();
@@ -848,9 +837,11 @@ export function tickOrdersTimer() {
       showToast('You ran out of time!', `-$${penalty.toFixed(2)} penalty`, 'error', false);
       appendOrderLog({
         status: 'error',
-        title: `${timedOutOrder.name} — Timed Out (-$${penalty.toFixed(2)})`,
-        details: `Client: ${formatCustomerTraitsLabel(timedOutOrder.traits)} • Ran out of patience time`,
-        meta: [`-$${penalty.toFixed(2)}`, formatCustomerTraitsLabel(timedOutOrder.traits)]
+        recipeName: timedOutOrder.name,
+        clientTrait: formatCustomerTraitsLabel(timedOutOrder.traits),
+        servedText: 'Nothing',
+        servedItems: [],
+        rewardText: 'Skipped'
       });
       state.currentActiveOrder = null;
       localStorage.removeItem(getModeKey('current_active_order'));
