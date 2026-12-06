@@ -24,11 +24,14 @@ import {
   saveSinkState,
   updateMoneyDisplay,
   updateMoneyPopupPosition,
-  showToast
+  showToast,
+  isGamePaused
 } from './state.js';
 import {
   SOUNDS,
   playSound,
+  pauseAllActiveSfx,
+  resumePausedSfx,
   loadMusicTrack,
   stopMusicPlayback,
   toggleMusicPlayback,
@@ -41,7 +44,8 @@ import {
   setSavedMusicPosition,
   setPendingSeekTime,
   musicToastEl,
-  positionMusicToast
+  positionMusicToast,
+  updateMusicPlayerUI
 } from './audio.js';
 import {
   stopAllStationAudio,
@@ -92,6 +96,69 @@ function disablePutAwayIfActive() {
   if (state.isPutAwayMode) {
     setPutAwayMode(false, true);
   }
+}
+
+function resetModalSearchInputs(modalId) {
+  if (!modalId || modalId === 'inventoryModal') {
+    const invSearch = document.getElementById('inventorySearchInput');
+    if (invSearch) invSearch.value = '';
+  }
+  if (!modalId || modalId === 'shopModal') {
+    const shopSearch = document.getElementById('shopSearchInput');
+    if (shopSearch) shopSearch.value = '';
+  }
+  if (!modalId || modalId === 'recipesModal') {
+    const recSearch = document.getElementById('recipesSearchInput');
+    if (recSearch) recSearch.value = '';
+  }
+}
+
+function syncPauseState() {
+  const paused = isGamePaused();
+  state.isGamePaused = paused;
+  if (paused) {
+    pauseAllActiveSfx();
+    stopIndecisiveDiceLoop();
+  } else {
+    resumePausedSfx();
+    if (state.currentActiveOrder) {
+      startIndecisiveDiceLoop();
+    }
+  }
+}
+
+function closeModalElement(modal) {
+  if (!modal) return;
+  modal.classList.remove('open');
+
+  if (modal.id === 'inventoryModal') {
+    resetModalSearchInputs('inventoryModal');
+    renderInventoryModal();
+  } else if (modal.id === 'shopModal') {
+    resetModalSearchInputs('shopModal');
+    renderShopModal();
+  } else if (modal.id === 'recipesModal') {
+    resetModalSearchInputs('recipesModal');
+    renderRecipesModal();
+  }
+
+  const anyStillOpen = document.querySelector('.modal.open');
+  if (!anyStillOpen) {
+    document.body.classList.remove('modal-open');
+  }
+  syncPauseState();
+  positionMusicToast();
+}
+
+function openSettingsModal() {
+  const settingsModal = document.getElementById('settingsModal');
+  disablePutAwayIfActive();
+  updateMinigamesToggleUI();
+  updateMusicPlayerUI();
+  settingsModal?.classList.add('open');
+  document.body.classList.add('modal-open');
+  musicToastEl?.classList.remove('visible');
+  syncPauseState();
 }
 
 function normalizeSingleUpgradesTabInContainer(containerSelector, switchFnName, activeTabRef) {
@@ -224,7 +291,7 @@ window.openShopForCategory = (category) => {
   playSound(SOUNDS.buttons);
   const inventoryModal = document.getElementById('inventoryModal');
   const shopModal = document.getElementById('shopModal');
-  inventoryModal?.classList.remove('open');
+  if (inventoryModal) closeModalElement(inventoryModal);
   updateShopBalanceHeader();
   window.switchShopTab(category);
   shopModal?.classList.add('open');
@@ -684,7 +751,7 @@ export function applyGameMode(mode) {
   if (state.currentActiveOrder) {
     if (state.currentGameMode === 'turbo') updateOrderWidgetsText(state.currentActiveOrder.name, formatTime(state.currentTurboTimeLeft));
     else updateOrderWidgetsText(state.currentActiveOrder.name);
-    startIndecisiveDiceLoop();
+    if (!isGamePaused()) startIndecisiveDiceLoop();
   } else {
     stopIndecisiveDiceLoop();
   }
@@ -708,7 +775,7 @@ const tutorialSteps = [
     title: 'Settings & Game Modes',
     text: 'Sandbox: infinite money and ingredients. Casual: career mode. Turbo: nonstop orders with a patience timer.',
     screen: 'assembly',
-    action: () => { if (window.innerWidth > 900) { const m = document.getElementById('settingsModal'); m?.classList.add('open'); document.body.classList.add('modal-open'); } },
+    action: () => { if (window.innerWidth > 900) { const m = document.getElementById('settingsModal'); m?.classList.add('open'); document.body.classList.add('modal-open'); syncPauseState(); } },
     getElement: () => window.innerWidth <= 900 ? document.getElementById('openSettingsBtn') : (document.querySelector('#settingsModal .modal-content') || document.body)
   },
   {
@@ -718,7 +785,7 @@ const tutorialSteps = [
     action: () => {
       if (window.innerWidth > 900) {
         const m = document.getElementById('settingsModal');
-        if (m && !m.classList.contains('open')) { m.classList.add('open'); document.body.classList.add('modal-open'); }
+        if (m && !m.classList.contains('open')) { m.classList.add('open'); document.body.classList.add('modal-open'); syncPauseState(); }
         document.getElementById('tutorialFinalSection')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }
     },
@@ -765,6 +832,7 @@ export function startTutorial() {
   mobileTutorialInitialScreen = window.innerWidth <= 900 ? state.currentScreen : null;
   document.body.classList.add('tutorial-active');
   document.getElementById('tutorialOverlay')?.classList.add('active');
+  syncPauseState();
   showTutorialStep(currentTutorialStep);
 }
 
@@ -803,6 +871,7 @@ export function endTutorial() {
   document.getElementById('tutorialOverlay')?.classList.remove('active');
   document.getElementById('settingsModal')?.classList.remove('open');
   document.body.classList.remove('modal-open');
+  syncPauseState();
   if (restoreMobileScreen) {
     if (state.currentScreen !== restoreMobileScreen) switchScreen(restoreMobileScreen, true);
   } else if (state.currentScreen !== 'assembly') {
@@ -829,56 +898,85 @@ export function initModalsAndSettings() {
 
   const allModals = [recipesModal, shopModal, inventoryModal, achievementsModal, settingsModal, questsModal];
   allModals.forEach(m => {
-    m?.addEventListener('click', (e) => {
-      if (e.target === m) {
-        playSound(SOUNDS.buttons);
-        m.classList.remove('open');
-        document.body.classList.remove('modal-open');
-        positionMusicToast();
+    if (!m) return;
+    let pointerStartedOnBackdrop = false;
+
+    m.addEventListener('pointerdown', (e) => {
+      pointerStartedOnBackdrop = (e.target === m);
+    });
+
+    m.addEventListener('pointerup', (e) => {
+      const shouldClose = pointerStartedOnBackdrop && (e.target === m);
+      pointerStartedOnBackdrop = false;
+      if (shouldClose) {
+        playSound(SOUNDS.buttons, true);
+        closeModalElement(m);
       }
     });
   });
 
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') {
-      allModals.forEach(m => {
-        if (m?.classList.contains('open')) {
-          playSound(SOUNDS.buttons);
-          m.classList.remove('open');
-          document.body.classList.remove('modal-open');
-          positionMusicToast();
-        }
-      });
+    if (e.key !== 'Escape') return;
+    const activeTag = document.activeElement?.tagName?.toLowerCase();
+    const isTyping = activeTag === 'input' || activeTag === 'textarea';
+
+    const openModals = allModals.filter(m => m?.classList.contains('open'));
+    if (openModals.length > 0) {
+      e.preventDefault();
+      const topModal = openModals[openModals.length - 1];
+      playSound(SOUNDS.buttons, true);
+      closeModalElement(topModal);
+      return;
+    }
+
+    const tutorialActive = document.getElementById('tutorialOverlay')?.classList.contains('active');
+    const welcomeOpen = welcomeModal?.classList.contains('open');
+    if (!tutorialActive && !welcomeOpen && !isTyping) {
+      e.preventDefault();
+      playSound(SOUNDS.buttons, true);
+      openSettingsModal();
     }
   });
 
   document.getElementById('openInventoryBtn')?.addEventListener('click', () => {
     disablePutAwayIfActive();
     playSound(SOUNDS.buttons);
+    resetModalSearchInputs('inventoryModal');
     renderInventoryModal();
     inventoryModal?.classList.add('open');
     document.body.classList.add('modal-open');
   });
-  document.getElementById('closeInventoryModal')?.addEventListener('click', () => { playSound(SOUNDS.buttons); inventoryModal?.classList.remove('open'); document.body.classList.remove('modal-open'); });
+  document.getElementById('closeInventoryModal')?.addEventListener('click', () => {
+    playSound(SOUNDS.buttons);
+    closeModalElement(inventoryModal);
+  });
 
   document.getElementById('openShopBtn')?.addEventListener('click', () => {
     disablePutAwayIfActive();
     playSound(SOUNDS.buttons);
+    resetModalSearchInputs('shopModal');
     updateShopBalanceHeader();
     renderShopModal();
     shopModal?.classList.add('open');
     document.body.classList.add('modal-open');
   });
-  document.getElementById('closeShopModal')?.addEventListener('click', () => { playSound(SOUNDS.buttons); shopModal?.classList.remove('open'); document.body.classList.remove('modal-open'); });
+  document.getElementById('closeShopModal')?.addEventListener('click', () => {
+    playSound(SOUNDS.buttons);
+    closeModalElement(shopModal);
+  });
 
   document.getElementById('openRecipesBtn')?.addEventListener('click', () => {
     disablePutAwayIfActive();
     playSound(SOUNDS.buttons);
+    resetModalSearchInputs('recipesModal');
     renderRecipesModal();
     recipesModal?.classList.add('open');
     document.body.classList.add('modal-open');
   });
-  document.getElementById('closeRecipesModal')?.addEventListener('click', () => { playSound(SOUNDS.buttons); recipesModal?.classList.remove('open'); document.body.classList.remove('modal-open'); });
+  document.getElementById('closeRecipesModal')?.addEventListener('click', () => {
+    playSound(SOUNDS.buttons);
+    closeModalElement(recipesModal);
+  });
 
   document.getElementById('openAchievementsBtn')?.addEventListener('click', () => {
     disablePutAwayIfActive();
@@ -889,7 +987,10 @@ export function initModalsAndSettings() {
     achievementsModal?.classList.add('open');
     document.body.classList.add('modal-open');
   });
-  document.getElementById('closeAchievementsModal')?.addEventListener('click', () => { achievementsModal?.classList.remove('open'); document.body.classList.remove('modal-open'); });
+  document.getElementById('closeAchievementsModal')?.addEventListener('click', () => {
+    playSound(SOUNDS.buttons);
+    closeModalElement(achievementsModal);
+  });
 
   document.getElementById('openQuestsBtn')?.addEventListener('click', () => {
     disablePutAwayIfActive();
@@ -898,29 +999,28 @@ export function initModalsAndSettings() {
     questsModal?.classList.add('open');
     document.body.classList.add('modal-open');
   });
-  document.getElementById('closeQuestsModal')?.addEventListener('click', () => { questsModal?.classList.remove('open'); document.body.classList.remove('modal-open'); });
+  document.getElementById('closeQuestsModal')?.addEventListener('click', () => {
+    playSound(SOUNDS.buttons);
+    closeModalElement(questsModal);
+  });
 
   document.getElementById('openSettingsBtn')?.addEventListener('click', () => {
-    disablePutAwayIfActive();
-    updateMinigamesToggleUI();
-    settingsModal?.classList.add('open');
-    document.body.classList.add('modal-open');
-    musicToastEl?.classList.remove('visible');
+    playSound(SOUNDS.buttons, true);
+    openSettingsModal();
   });
   document.getElementById('closeSettingsModal')?.addEventListener('click', () => {
-    settingsModal?.classList.remove('open');
-    document.body.classList.remove('modal-open');
-    positionMusicToast();
+    playSound(SOUNDS.buttons, true);
+    closeModalElement(settingsModal);
   });
 
   document.getElementById('minigamesOnBtn')?.addEventListener('click', () => {
-    playSound(SOUNDS.buttons);
+    playSound(SOUNDS.buttons, true);
     state.minigamesEnabled = true;
     localStorage.setItem('burger_minigames_enabled', 'true');
     updateMinigamesToggleUI();
   });
   document.getElementById('minigamesOffBtn')?.addEventListener('click', () => {
-    playSound(SOUNDS.buttons);
+    playSound(SOUNDS.buttons, true);
     state.minigamesEnabled = false;
     localStorage.setItem('burger_minigames_enabled', 'false');
     updateMinigamesToggleUI();
@@ -977,7 +1077,7 @@ export function initModalsAndSettings() {
   }
 
   document.getElementById('musicPrevBtn')?.addEventListener('click', prevMusicTrack);
-  getPlayPauseBtnEl()?.addEventListener('click', () => { playSound(SOUNDS.buttons); toggleMusicPlayback(true); });
+  getPlayPauseBtnEl()?.addEventListener('click', () => { playSound(SOUNDS.buttons, true); toggleMusicPlayback(true); });
   document.getElementById('musicNextBtn')?.addEventListener('click', nextMusicTrack);
 
   window.setTheme = (theme) => {
@@ -1020,6 +1120,7 @@ export function initModalsAndSettings() {
     state.isEating = false;
     state.isSqueezed = false;
     state.isPutAwayMode = false;
+    state.isGamePaused = false;
     state.modeSpeeds = { sandbox: 'no-orders', casual: 'no-orders' };
     state.currentGameMode = 'casual';
     state.currentScreen = 'assembly';
@@ -1032,10 +1133,7 @@ export function initModalsAndSettings() {
     resetAssemblyUiState();
     updateMinigamesToggleUI();
 
-    ['inventorySearchInput', 'shopSearchInput', 'recipesSearchInput'].forEach(id => {
-      const el = document.getElementById(id);
-      if (el) el.value = '';
-    });
+    resetModalSearchInputs();
 
     renderInventoryModal(); renderShopModal(); renderRecipesModal(0);
     updateAchievementsBadge();
@@ -1045,6 +1143,7 @@ export function initModalsAndSettings() {
 
     settingsModal?.classList.remove('open');
     document.body.classList.remove('modal-open');
+    syncPauseState();
     applyGameMode('casual');
     switchScreen('assembly', true);
     stopAllStationAudio();
@@ -1095,6 +1194,7 @@ export function initModalsAndSettings() {
     localStorage.setItem('burgerMakerTutorialCompleted', 'true');
     welcomeModal?.classList.remove('open');
     document.body.classList.remove('modal-open');
+    syncPauseState();
   });
   document.getElementById('welcomeYesBtn')?.addEventListener('click', () => {
     localStorage.setItem('has_seen_welcome', 'true');
@@ -1105,14 +1205,14 @@ export function initModalsAndSettings() {
   });
 
   document.getElementById('openTutorialFromSettingsBtn')?.addEventListener('click', () => {
-    playSound(SOUNDS.buttons);
+    playSound(SOUNDS.buttons, true);
     settingsModal?.classList.remove('open');
     document.body.classList.remove('modal-open');
     startTutorial();
   });
-  document.getElementById('tutorialSkipBtn')?.addEventListener('click', () => { playSound(SOUNDS.buttons); endTutorial(); });
-  document.getElementById('tutorialNextBtn')?.addEventListener('click', () => { playSound(SOUNDS.buttons); if (++currentTutorialStep < tutorialSteps.length) showTutorialStep(currentTutorialStep); else endTutorial(); });
-  document.getElementById('tutorialPrevBtn')?.addEventListener('click', () => { playSound(SOUNDS.buttons); if (currentTutorialStep > 0) showTutorialStep(--currentTutorialStep); });
+  document.getElementById('tutorialSkipBtn')?.addEventListener('click', () => { playSound(SOUNDS.buttons, true); endTutorial(); });
+  document.getElementById('tutorialNextBtn')?.addEventListener('click', () => { playSound(SOUNDS.buttons, true); if (++currentTutorialStep < tutorialSteps.length) showTutorialStep(currentTutorialStep); else endTutorial(); });
+  document.getElementById('tutorialPrevBtn')?.addEventListener('click', () => { playSound(SOUNDS.buttons, true); if (currentTutorialStep > 0) showTutorialStep(--currentTutorialStep); });
 }
 
 export function getActiveTutorialTarget() {
