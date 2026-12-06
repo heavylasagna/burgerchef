@@ -553,7 +553,7 @@ body.ui-hidden .top-order-widget {
 
 .toast-container {
   position: fixed;
-  top: 16px;
+  top: 76px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 30000;
@@ -564,6 +564,12 @@ body.ui-hidden .top-order-widget {
   max-width: 90vw;
   align-items: center;
   pointer-events: none;
+}
+
+@media (max-width: 900px) {
+  .toast-container {
+    top: 84px;
+  }
 }
 .toast-message {
   background: var(--modal-bg);
@@ -939,6 +945,15 @@ body.ui-hidden .top-order-widget {
   100% { transform: translateY(var(--dy, -25px)) scale(1.2); opacity: 0; }
 }
 
+@media (min-width: 901px) {
+  .grill-cooking-area,
+  .board-cooking-area,
+  .sink-cooking-area {
+    gap: 24px;
+    padding: 28px 24px;
+  }
+}
+
 .grill-slot {
   width: 120px;
   height: 145px;
@@ -954,6 +969,50 @@ body.ui-hidden .top-order-widget {
   transition: all 0.2s;
   pointer-events: auto;
   padding-top: 5px;
+}
+
+@media (min-width: 901px) {
+  .grill-slot {
+    width: 156px;
+    height: 186px;
+    padding-top: 8px;
+  }
+  .grill-slot .grill-item-wrapper,
+  .grill-slot .sink-water-container {
+    width: 132px;
+    height: 132px;
+  }
+  .grill-slot .grill-item {
+    width: 132px;
+    height: 132px;
+  }
+  .grill-slot .sink-water-submerged {
+    width: 122px;
+    height: 122px;
+  }
+  .grill-slot .grill-progress-container {
+    width: 128px;
+    height: 10px;
+    margin-top: 8px;
+  }
+  .grill-slot .oil-splash-container {
+    width: 116px;
+    height: 20px;
+  }
+  .grill-slot .flip-badge {
+    font-size: 0.72rem;
+    padding: 4px 9px;
+  }
+}
+
+.grill-flip-anim {
+  animation: grillItemFlip 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes grillItemFlip {
+  0% { transform: scale(1) rotateX(0deg); }
+  50% { transform: scale(1.22) translateY(-14px) rotateX(180deg); }
+  100% { transform: scale(1) rotateX(360deg); }
 }
 
 .grill-slot * {
