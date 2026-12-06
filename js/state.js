@@ -26,6 +26,7 @@ export const state = {
   isAddingInProgress: false,
   isPutAwayMode: false,
   isGamePaused: false,
+  pausedAtTimestamp: null,
   currentScreen: localStorage.getItem('burger_current_screen') || 'assembly',
   isBinSelectMode: false,
   selectedGrillIndicesForBin: [],
@@ -43,19 +44,48 @@ export const state = {
   hooks: {}
 };
 
-export function isGamePaused() {
-  const settingsOpen = Boolean(document.getElementById('settingsModal')?.classList.contains('open'));
-  const tutorialActive = Boolean(document.getElementById('tutorialOverlay')?.classList.contains('active'));
-  const modalOpen = Boolean(document.body?.classList.contains('modal-open'));
-  return Boolean(state.isGamePaused || settingsOpen || tutorialActive || modalOpen);
-}
-
 export function registerHook(name, fn) {
   state.hooks[name] = fn;
 }
 
 export function callHook(name, ...args) {
   return typeof state.hooks[name] === 'function' ? state.hooks[name](...args) : undefined;
+}
+
+export function isPausedForSettings() {
+  const settingsModal = document.getElementById('settingsModal');
+  return Boolean(state.isGamePaused || (settingsModal && settingsModal.classList.contains('open')));
+}
+
+export function shiftAllStationTimersBy(deltaMs) {
+  const delta = Math.max(0, Number(deltaMs) || 0);
+  if (delta <= 0) return;
+
+  let grillChanged = false;
+  state.grillSlots.forEach(slot => {
+    if (!slot) return;
+    if (typeof slot.startTime === 'number') slot.startTime += delta;
+    if (typeof slot.flipStartTime === 'number') slot.flipStartTime += delta;
+    if (typeof slot.burnStartTime === 'number') slot.burnStartTime += delta;
+    grillChanged = true;
+  });
+  if (grillChanged) saveGrillState();
+
+  let boardChanged = false;
+  state.boardSlots.forEach(slot => {
+    if (!slot) return;
+    if (typeof slot.startTime === 'number') slot.startTime += delta;
+    boardChanged = true;
+  });
+  if (boardChanged) saveBoardState();
+
+  let sinkChanged = false;
+  state.sinkSlots.forEach(slot => {
+    if (!slot) return;
+    if (typeof slot.startTime === 'number') slot.startTime += delta;
+    sinkChanged = true;
+  });
+  if (sinkChanged) saveSinkState();
 }
 
 export function getModeKey(baseKey) {
@@ -563,7 +593,6 @@ export function showToast(title, desc = '', type = 'success') {
       if (isRemoved) return;
       isRemoved = true;
       clearTimeout(hideTimeoutId);
-      clearTimeout(fadeTimeoutId);
       const idx = activeToasts.indexOf(controller);
       if (idx !== -1) activeToasts.splice(idx, 1);
       toast.classList.add('hiding');
