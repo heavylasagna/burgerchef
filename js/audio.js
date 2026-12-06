@@ -1,4 +1,4 @@
-import { state, callHook, isSettingsModalOpen } from './state.js';
+import { state, callHook } from './state.js';
 
 function safeAudio(path) {
   try {
@@ -37,25 +37,17 @@ export const SOUNDS = {
 };
 
 export const MUSIC_TRACKS = [
-  { title: 'Aqua Frutiger Aero Chillwave', artist: '9jackjack8', src: 'music/9jackjack8-aqua-frutiger-aero-chillwave-532669.mp3' },
-  { title: 'Dreamy Glass Aerowave', artist: '9jackjack8', src: 'music/9jackjack8-dreamy-glass-aerowave-556871.mp3' },
-  { title: 'Drift Away Ambient Texture', artist: '9jackjack8', src: 'music/9jackjack8-drift-away-ambient-texture-619612.mp3' },
-  { title: 'Future Office Frutiger Aero Chill', artist: '9jackjack8', src: 'music/9jackjack8-future-office-frutiger-aero-chill-nostalgic-624710.mp3' },
-  { title: 'Ocean Bubbles Frutiger Aqua Game', artist: '9jackjack8', src: 'music/9jackjack8-ocean-bubbles-frutiger-aqua-game-550245.mp3' },
-  { title: 'Petal Frutiger Aero Ambient', artist: '9jackjack8', src: 'music/9jackjack8-petal-frutiger-aero-ambient-587794.mp3' },
-  { title: 'White Space Aerowave Ambient', artist: '9jackjack8', src: 'music/9jackjack8-white-space-aerowave-ambient-nostalgic-600046.mp3' },
-  { title: 'Angelic Frutiger Aero', artist: 'mewwwwwww', src: 'music/mewwwwwww-angelic-frutiger-aero-554728.mp3' },
-  { title: 'Frutiger Aero', artist: 'mewwwwwww', src: 'music/mewwwwwww-frutiger-aero-472282.mp3' },
-  { title: 'Technozen', artist: 'mewwwwwww', src: 'music/mewwwwwww-technozen-554729.mp3' }
+  { title: 'Aqua Frutiger Aero Chillwave', src: 'music/9jackjack8-aqua-frutiger-aero-chillwave-532669.mp3' },
+  { title: 'Dreamy Glass Aerowave', src: 'music/9jackjack8-dreamy-glass-aerowave-556871.mp3' },
+  { title: 'Drift Away Ambient Texture', src: 'music/9jackjack8-drift-away-ambient-texture-619612.mp3' },
+  { title: 'Future Office Frutiger Aero Chill', src: 'music/9jackjack8-future-office-frutiger-aero-chill-nostalgic-624710.mp3' },
+  { title: 'Ocean Bubbles Frutiger Aqua Game', src: 'music/9jackjack8-ocean-bubbles-frutiger-aqua-game-550245.mp3' },
+  { title: 'Petal Frutiger Aero Ambient', src: 'music/9jackjack8-petal-frutiger-aero-ambient-587794.mp3' },
+  { title: 'White Space Aerowave Ambient', src: 'music/9jackjack8-white-space-aerowave-ambient-nostalgic-600046.mp3' },
+  { title: 'Angelic Frutiger Aero', src: 'music/mewwwwwww-angelic-frutiger-aero-554728.mp3' },
+  { title: 'Frutiger Aero', src: 'music/mewwwwwww-frutiger-aero-472282.mp3' },
+  { title: 'Technozen', src: 'music/mewwwwwww-technozen-554729.mp3' }
 ];
-
-export function formatTrackLabel(track) {
-  if (!track) return '';
-  const title = (track.title || '').trim();
-  const artist = (track.artist || '').trim();
-  if (title && artist) return `${title} – ${artist}`;
-  return title || artist || '';
-}
 
 export let sfxVolumeLevel = (() => {
   let v = parseFloat(localStorage.getItem('burger_sfx_volume'));
@@ -77,11 +69,8 @@ export function setMusicVolumeLevel(val) {
   if (musicAudio) musicAudio.volume = musicVolumeLevel;
 }
 
-const pausedSfxList = new Set();
-
 export function playSound(audio) {
   if (!audio) return;
-  if (isSettingsModalOpen() && audio !== SOUNDS.buttons) return;
   try {
     const vol = Math.max(0, Math.min(1, Number(sfxVolumeLevel) || 0));
     if (vol <= 0) return;
@@ -97,39 +86,10 @@ export function playSound(audio) {
 
 export function stopSound(audio) {
   if (!audio) return;
-  pausedSfxList.delete(audio);
   try {
     audio.pause();
     audio.currentTime = 0;
   } catch (e) {}
-}
-
-export function pauseAllSfxForSettings() {
-  pausedSfxList.clear();
-  Object.values(SOUNDS).forEach(audio => {
-    if (!audio) return;
-    try {
-      if (!audio.paused && !audio.ended) {
-        pausedSfxList.add(audio);
-        audio.pause();
-      }
-    } catch (e) {}
-  });
-}
-
-export function resumePausedSfxAfterSettings() {
-  const vol = Math.max(0, Math.min(1, Number(sfxVolumeLevel) || 0));
-  pausedSfxList.forEach(audio => {
-    if (!audio) return;
-    try {
-      if (vol > 0) {
-        audio.volume = vol;
-        const p = audio.play();
-        if (p && typeof p.catch === 'function') p.catch(() => {});
-      }
-    } catch (e) {}
-  });
-  pausedSfxList.clear();
 }
 
 export let currentTrackIndex = (() => {
@@ -159,6 +119,11 @@ let readyPlayTimeout = null;
 let pendingSeekTime = null;
 export function setPendingSeekTime(v) { pendingSeekTime = v; }
 
+function isSettingsOpen() {
+  const sm = document.getElementById('settingsModal');
+  return Boolean(sm && sm.classList.contains('open'));
+}
+
 function getMobileIngredientsTopAnchor() {
   for (const id of ['rightPanel', 'ingredientsMenu']) {
     const el = document.getElementById(id);
@@ -179,7 +144,7 @@ export function positionMusicToast() {
     whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis'
   });
 
-  if (document.body.classList.contains('ui-hidden') || isSettingsModalOpen()) {
+  if (document.body.classList.contains('ui-hidden')) {
     musicToastEl.style.display = 'none';
     return;
   }
@@ -260,12 +225,11 @@ export function ensureMusicToastEl() {
   return musicToastEl;
 }
 
-export function showMusicToast(track, statusPrefix = '🎵 Now playing') {
-  if (isSettingsModalOpen()) return;
-  const label = typeof track === 'string' ? track : formatTrackLabel(track);
+export function showMusicToast(trackTitle, statusPrefix = '🎵 Now playing') {
+  if (isSettingsOpen()) return;
   const toast = ensureMusicToastEl();
   if (!toast) return;
-  toast.innerText = `${statusPrefix}: ${label}`;
+  toast.innerText = `${statusPrefix}: ${trackTitle}`;
   positionMusicToast();
   toast.classList.add('visible');
   if (musicToastTimer) clearTimeout(musicToastTimer);
@@ -291,10 +255,10 @@ function bindUnlockMusicOnFirstInteraction() {
     const track = MUSIC_TRACKS[currentTrackIndex];
     if (!track) return;
     if (!musicAudio || !musicAudio.src) {
-      loadMusicTrack(currentTrackIndex, true, !isSettingsModalOpen(), savedMusicPosition);
+      loadMusicTrack(currentTrackIndex, true, !isSettingsOpen(), savedMusicPosition);
     } else {
       applyPendingSeekIfReady();
-      executePlayNow(track, !isSettingsModalOpen(), '🎵 Now playing');
+      executePlayNow(track, !isSettingsOpen(), '🎵 Now playing');
     }
   };
   window.addEventListener('pointerdown', unlockHandlerRef, { capture: true, once: true });
@@ -313,10 +277,9 @@ export function updateMusicPlayerUI() {
   const titleEl = getTrackTitleEl();
   const toggleBtn = getPlayPauseBtnEl();
   const track = MUSIC_TRACKS[currentTrackIndex];
-  const label = formatTrackLabel(track);
   if (titleEl && track) {
-    titleEl.innerText = label;
-    titleEl.title = label;
+    titleEl.innerText = track.title;
+    titleEl.title = track.title;
   }
   if (toggleBtn) {
     toggleBtn.innerText = isMusicPlaying ? '⏸' : '▶';
@@ -370,7 +333,7 @@ function executePlayNow(track, showToastNotify, toastPrefix = '🎵 Now playing'
       isMusicPlaying = true;
       localStorage.setItem('burger_music_playing', 'true');
       updateMusicPlayerUI();
-      if (showToastNotify && !isSettingsModalOpen()) showMusicToast(track, toastPrefix);
+      if (showToastNotify && !isSettingsOpen()) showMusicToast(track.title, toastPrefix);
     }).catch((err) => {
       if (!err || err.name === 'NotAllowedError' || err.name === 'AbortError') {
         isMusicPlaying = true;
@@ -381,7 +344,7 @@ function executePlayNow(track, showToastNotify, toastPrefix = '🎵 Now playing'
         isMusicPlaying = false;
         localStorage.setItem('burger_music_playing', 'false');
         updateMusicPlayerUI();
-        if (showToastNotify && !isSettingsModalOpen()) callHook('showToast', 'Playback unavailable', 'Check audio file or browser permissions', 'warning');
+        if (showToastNotify && !isSettingsOpen()) callHook('showToast', 'Playback unavailable', 'Check audio file or browser permissions', 'warning');
       }
     });
   } else {
@@ -389,7 +352,7 @@ function executePlayNow(track, showToastNotify, toastPrefix = '🎵 Now playing'
     isMusicPlaying = true;
     localStorage.setItem('burger_music_playing', 'true');
     updateMusicPlayerUI();
-    if (showToastNotify && !isSettingsModalOpen()) showMusicToast(track, toastPrefix);
+    if (showToastNotify && !isSettingsOpen()) showMusicToast(track.title, toastPrefix);
   }
 }
 
@@ -446,7 +409,7 @@ function ensureMusicAudioInstance() {
       savedMusicPosition = 0;
       pendingSeekTime = 0;
       localStorage.setItem('burger_music_position', '0');
-      loadMusicTrack(currentTrackIndex + 1, true, !isSettingsModalOpen(), 0);
+      loadMusicTrack(currentTrackIndex + 1, true, !isSettingsOpen(), 0);
     });
     musicAudio.addEventListener('error', () => {
       if (readyPlayTimeout) { clearTimeout(readyPlayTimeout); readyPlayTimeout = null; }
@@ -485,7 +448,7 @@ export function loadMusicTrack(index, autoPlay = false, showToastNotify = false,
     isMusicPlaying = true;
     localStorage.setItem('burger_music_playing', 'true');
     updateMusicPlayerUI();
-    startMusicPlay(track, showToastNotify && !isSettingsModalOpen(), '🎵 Now playing');
+    startMusicPlay(track, showToastNotify && !isSettingsOpen(), '🎵 Now playing');
   } else {
     isMusicPlaying = false;
     localStorage.setItem('burger_music_playing', 'false');
@@ -496,7 +459,7 @@ export function loadMusicTrack(index, autoPlay = false, showToastNotify = false,
 export function toggleMusicPlayback(showToastNotify = true) {
   const track = MUSIC_TRACKS[currentTrackIndex];
   if (!musicAudio || !musicAudio.src) {
-    loadMusicTrack(currentTrackIndex, true, showToastNotify && !isSettingsModalOpen(), savedMusicPosition);
+    loadMusicTrack(currentTrackIndex, true, showToastNotify && !isSettingsOpen(), savedMusicPosition);
     return;
   }
   if (!musicAudio.paused) {
@@ -507,20 +470,20 @@ export function toggleMusicPlayback(showToastNotify = true) {
     isMusicPlaying = false;
     localStorage.setItem('burger_music_playing', 'false');
     updateMusicPlayerUI();
-    if (showToastNotify && track && !isSettingsModalOpen()) showMusicToast(track, '⏸ Paused');
+    if (showToastNotify && track && !isSettingsOpen()) showMusicToast(track.title, '⏸ Paused');
   } else {
-    startMusicPlay(track, showToastNotify && !isSettingsModalOpen(), '🎵 Now playing');
+    startMusicPlay(track, showToastNotify && !isSettingsOpen(), '🎵 Now playing');
   }
 }
 
 export function prevMusicTrack() {
   playSound(SOUNDS.buttons);
-  loadMusicTrack(currentTrackIndex - 1, true, !isSettingsModalOpen(), 0);
+  loadMusicTrack(currentTrackIndex - 1, true, !isSettingsOpen(), 0);
 }
 
 export function nextMusicTrack() {
   playSound(SOUNDS.buttons);
-  loadMusicTrack(currentTrackIndex + 1, true, !isSettingsModalOpen(), 0);
+  loadMusicTrack(currentTrackIndex + 1, true, !isSettingsOpen(), 0);
 }
 
 export function stopMusicPlayback() {
