@@ -3146,3 +3146,61 @@ body.ui-hidden .critic-modifier-badge {
   font-size: 0.85rem;
   cursor: pointer;
 }
+
+/* --- ACTIVITY LOG STATS TABS --- */
+.stats-section-card {
+  background: var(--item-bg);
+  border: 1px solid var(--item-border);
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.stats-section-title {
+  font-size: 0.78rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: var(--accent-color);
+  margin-bottom: 2px;
+}
+
+.stats-row-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.78rem;
+  padding: 3px 0;
+  border-bottom: 1px dashed rgba(255, 255, 255, 0.08);
+}
+
+body.light-theme .stats-row-item {
+  border-bottom-color: rgba(0, 0, 0, 0.08);
+}
+
+.stats-row-item:last-child {
+  border-bottom: none;
+}
+
+.stats-row-label {
+  color: var(--text-color);
+  opacity: 0.88;
+}
+
+.stats-row-value {
+  font-weight: 700;
+  color: var(--text-color);
+  text-align: right;
+}
+
+.stats-row-value.positive {
+  color: #81c784;
+}
+
+.stats-row-value.negative {
+  color: #e57373;
+}
