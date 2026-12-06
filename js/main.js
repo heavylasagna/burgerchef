@@ -4,7 +4,8 @@ import {
   enforceActiveToastLimit,
   loadModeData,
   updateMoneyDisplay,
-  showToast
+  showToast,
+  isGamePaused
 } from './state.js';
 import {
   SOUNDS,
@@ -167,10 +168,32 @@ document.addEventListener('DOMContentLoaded', () => {
   updateAchievementsBadge();
   restoreActiveMinigameIfNeeded();
 
-  setInterval(() => { updateSinkLogic(); if (state.currentScreen === 'sink') renderSink(); else updateStationNotificationDots(); }, 50);
-  setInterval(() => { updateBoardLogic(); if (state.currentScreen === 'board') renderBoard(); else updateStationNotificationDots(); }, 50);
-  setInterval(() => { updateGrillLogic(); if (state.currentScreen === 'grill') renderGrill(); else updateStationNotificationDots(); }, 50);
-  setInterval(() => { tickOrdersTimer(); updateQuestsResetTimer(); }, 1000);
+  setInterval(() => {
+    if (isGamePaused()) return;
+    updateSinkLogic();
+    if (state.currentScreen === 'sink') renderSink();
+    else updateStationNotificationDots();
+  }, 50);
+
+  setInterval(() => {
+    if (isGamePaused()) return;
+    updateBoardLogic();
+    if (state.currentScreen === 'board') renderBoard();
+    else updateStationNotificationDots();
+  }, 50);
+
+  setInterval(() => {
+    if (isGamePaused()) return;
+    updateGrillLogic();
+    if (state.currentScreen === 'grill') renderGrill();
+    else updateStationNotificationDots();
+  }, 50);
+
+  setInterval(() => {
+    if (isGamePaused()) return;
+    tickOrdersTimer();
+    updateQuestsResetTimer();
+  }, 1000);
 
   window.addEventListener('resize', () => {
     enforceActiveToastLimit();
