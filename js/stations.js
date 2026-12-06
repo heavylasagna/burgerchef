@@ -144,13 +144,13 @@ export function applyStationMobileResponsiveLayout() {
         display: 'grid',
         gridAutoFlow: 'row',
         gridTemplateRows: 'repeat(2, auto)',
-        gridTemplateColumns: `repeat(${topCount * 2}, minmax(130px, 175px))`,
+        gridTemplateColumns: `repeat(${topCount * 2}, max-content)`,
         gridAutoColumns: '',
-        gap: '18px 20px',
+        gap: '12px 10px',
         alignContent: 'center',
         justifyContent: 'center',
         justifyItems: 'center',
-        padding: '28px 24px'
+        padding: '20px 18px'
       });
 
       const slotEls = Array.from(area.querySelectorAll('.grill-slot'));
@@ -358,8 +358,12 @@ export function renderSink() {
       hasWashing = true;
       const progress = getSinkSlotProgress(slotData);
       let bubblesHtml = '';
-      for (let i = 0; i < 6; i++) {
-        bubblesHtml += `<div class="sink-bubble" style="left: ${10 + Math.random() * 80}px; width: ${5 + Math.random() * 6}px; height: ${5 + Math.random() * 6}px; animation-delay: ${Math.random() * 0.5}s; --dy: ${-(15 + Math.random() * 15)}px;"></div>`;
+      for (let i = 0; i < 10; i++) {
+        const leftPct = 6 + (i * 9.5) + (Math.random() * 4 - 2);
+        const bottomPct = Math.random() * 20;
+        const size = 5 + Math.random() * 7;
+        const dy = -(45 + Math.random() * 55);
+        bubblesHtml += `<div class="sink-bubble" style="left: ${Math.max(4, Math.min(92, leftPct))}%; bottom: ${bottomPct}%; width: ${size}px; height: ${size}px; animation-delay: ${(Math.random() * 0.7).toFixed(2)}s; --dy: ${dy.toFixed(0)}px;"></div>`;
       }
       slotEl.innerHTML = `<div class="grill-item-wrapper"><div class="sink-water-container"><img src="${config.rawImage}" class="grill-item unwashed-filter ${glowClass}"><div class="sink-bubble-splash-container">${bubblesHtml}</div></div></div><div class="grill-progress-container"><div class="grill-progress-bar" style="width: ${progress}%"></div></div>`;
     } else if (slotData.state === 'ready') {
@@ -634,6 +638,11 @@ export function updateGrillLogic() {
 
   state.grillSlots.forEach(slot => {
     if (!slot) return;
+    if (slot.pendingBurnStartOnResume) {
+      slot.burnStartTime = now;
+      delete slot.pendingBurnStartOnResume;
+      needsSave = true;
+    }
     const config = GRILLABLE_ITEMS[slot.rawId];
     const cookTotal = getActionDurationSeconds(config.cookTime);
     const halfTime = Math.max(0.05, cookTotal / 2);
@@ -649,11 +658,11 @@ export function updateGrillLogic() {
         slot.state = 'ready'; slot.burnStartTime = now; if (!slot.notified) { playSound(SOUNDS.notification); slot.notified = true; } needsSave = true;
       }
     } else if (slot.state === 'needsFlip' && !noBurn && slot.burnStartTime && (now - slot.burnStartTime) / 1000 >= burnLimit) {
-      slot.state = 'charred'; slot.isGlowing = false; playSound(SOUNDS.burnt); showToast('Burnt!', `${config.name} turned into charcoal!`, 'error'); needsSave = true;
+      slot.state = 'charred'; slot.isGlowing = false; slot.justBurned = true; playSound(SOUNDS.burnt); showToast('Burnt!', `${config.name} turned into charcoal!`, 'error'); needsSave = true;
     } else if (slot.isFlipped && slot.state === 'cooking' && (now - slot.flipStartTime) / 1000 >= halfTime) {
       slot.state = 'ready'; slot.burnStartTime = now; if (!slot.notified) { playSound(SOUNDS.notification); slot.notified = true; } needsSave = true;
     } else if (slot.state === 'ready' && !noBurn && slot.burnStartTime && (now - slot.burnStartTime) / 1000 >= burnLimit) {
-      slot.state = 'charred'; slot.isGlowing = false; playSound(SOUNDS.burnt); showToast('Burnt!', `${config.name} turned into charcoal!`, 'error'); needsSave = true;
+      slot.state = 'charred'; slot.isGlowing = false; slot.justBurned = true; playSound(SOUNDS.burnt); showToast('Burnt!', `${config.name} turned into charcoal!`, 'error'); needsSave = true;
     }
   });
   if (needsSave) saveGrillState();
@@ -663,13 +672,14 @@ export function updateGrillLogic() {
       if (!slot || slot.state === 'charred') return;
       const container = document.getElementById(`splash-container-${index}`);
       if (!container) return;
-      if (Math.random() < 0.25) {
+      if (Math.random() < 0.35) {
         const splash = document.createElement('div');
         splash.className = 'oil-splash';
-        splash.style.left = `${15 + Math.random() * 70}%`;
-        splash.style.setProperty('--dy', `${-(10 + Math.random() * 14)}px`);
+        splash.style.left = `${8 + Math.random() * 84}%`;
+        splash.style.bottom = `${Math.random() * 14}px`;
+        splash.style.setProperty('--dy', `${-(12 + Math.random() * 18)}px`);
         container.appendChild(splash);
-        setTimeout(() => splash.remove(), 500);
+        setTimeout(() => splash.remove(), 550);
       }
     });
   }
@@ -684,12 +694,14 @@ function getSlotProgress(slot) {
   const now = isPausedForSettings() && typeof state.pausedAtTimestamp === 'number' ? state.pausedAtTimestamp : Date.now();
   const elapsed = (now - slot.startTime) / 1000;
 
+  if (slot.state === 'ready') {
+    if (isNoBurnActive() || !isFinite(burnLimit)) return 100;
+    if (!slot.burnStartTime) return 100;
+    const burnElapsed = Math.max(0, (now - slot.burnStartTime) / 1000);
+    return Math.max(0, Math.min(100, 100 - (burnElapsed / burnLimit) * 100));
+  }
+
   if (!config.needsFlip) {
-    if (slot.state === 'ready') {
-      if (isNoBurnActive() || !isFinite(burnLimit)) return 100;
-      const burnElapsed = slot.burnStartTime ? (now - slot.burnStartTime) / 1000 : 0;
-      return Math.max(0, 100 - (burnElapsed / burnLimit) * 100);
-    }
     return Math.min(100, (elapsed / Math.max(0.05, cookTotal)) * 100);
   }
   if (slot.state === 'cooking' && !slot.isFlipped) return Math.min(100, (elapsed / halfTime) * 100);
@@ -700,11 +712,6 @@ function getSlotProgress(slot) {
   }
   if (slot.isFlipped) {
     const activeElapsed = slot.flipStartTime ? (now - slot.flipStartTime) / 1000 : cookTotal;
-    if (slot.state === 'ready') {
-      if (isNoBurnActive() || !isFinite(burnLimit)) return 100;
-      const burnElapsed = slot.burnStartTime ? (now - slot.burnStartTime) / 1000 : 0;
-      return Math.max(0, 100 - (burnElapsed / burnLimit) * 100);
-    }
     return Math.min(100, (activeElapsed / halfTime) * 100);
   }
   return 0;
@@ -770,15 +777,20 @@ export function renderGrill() {
       : `<div class="grill-progress-container" style="visibility:hidden;"></div>`;
 
     slotEl.innerHTML = `${extraHtml}<div class="grill-item-wrapper"><img src="${imgsrc}" class="grill-item ${stateFilterClass} ${glowClass}"><div class="oil-splash-container" id="splash-container-${index}"></div></div>${progressBarHtml}`;
-    if (slotData.justFlipped) {
-      const imgEl = slotEl.querySelector('.grill-item');
-      if (imgEl) {
-        imgEl.classList.remove('grill-flip-anim');
-        void imgEl.offsetWidth;
-        imgEl.classList.add('grill-flip-anim');
-        setTimeout(() => imgEl.classList.remove('grill-flip-anim'), 500);
-      }
+    const imgEl = slotEl.querySelector('.grill-item');
+    if (imgEl && slotData.justFlipped) {
+      imgEl.classList.remove('grill-flip-anim');
+      void imgEl.offsetWidth;
+      imgEl.classList.add('grill-flip-anim');
+      setTimeout(() => imgEl.classList.remove('grill-flip-anim'), 500);
       slotData.justFlipped = false;
+    }
+    if (imgEl && slotData.justBurned) {
+      imgEl.classList.remove('grill-burn-shake-anim');
+      void imgEl.offsetWidth;
+      imgEl.classList.add('grill-burn-shake-anim');
+      setTimeout(() => imgEl.classList.remove('grill-burn-shake-anim'), 450);
+      slotData.justBurned = false;
     }
   });
 
