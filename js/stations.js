@@ -1,20 +1,17 @@
 import {
-  ITEM_NAMES,
+  MAX_INGREDIENTS,
   ITEM_IMAGES,
-  ASSEMBLY_CATEGORIES,
-  GRILL_RAW_ITEMS,
-  GRILL_COOKED_ITEMS,
-  RAW_ITEM_IMAGES,
-  BOARD_UNCUT_ITEMS,
-  BOARD_SLICED_ITEMS,
-  SINK_UNWASHED_ITEMS,
-  SINK_WASHED_ITEMS
+  INGREDIENTS,
+  SAUCES,
+  GRILLABLE_ITEMS,
+  BOARD_PRODUCE_ITEMS,
+  SINK_WASHABLE_ITEMS,
+  RAW_ITEM_IMAGES
 } from './config.js';
 import {
   state,
   registerHook,
   callHook,
-  getTargetSlotCount,
   syncStationSlotArraysToTargetCount,
   getActionDurationSeconds,
   isInstantFinishActive,
@@ -33,14 +30,85 @@ import {
 import { SOUNDS, playSound } from './audio.js';
 import {
   handlePutAwaySlotClick,
-  positionServeButtonOnMobile,
-  updateStationNotificationDots
+  positionServeButtonOnMobile
 } from './assembly.js';
 import { openMinigame } from './minigames.js';
 
 registerHook('saveGrillState', saveGrillState);
 registerHook('saveBoardState', saveBoardState);
 registerHook('saveSinkState', saveSinkState);
+registerHook('renderGrill', renderGrill);
+registerHook('renderBoard', renderBoard);
+registerHook('renderSink', renderSink);
+registerHook('renderGrillMenu', renderGrillMenu);
+registerHook('renderBoardMenu', renderBoardMenu);
+registerHook('renderSinkMenu', renderSinkMenu);
+
+const ITEM_NAMES = {};
+INGREDIENTS.forEach(i => { ITEM_NAMES[i.id] = i.name; });
+SAUCES.forEach(s => { ITEM_NAMES[s.id] = s.name; });
+Object.entries(GRILLABLE_ITEMS).forEach(([k, v]) => {
+  ITEM_NAMES[k] = v.name;
+  if (v.cookedId && !ITEM_NAMES[v.cookedId]) ITEM_NAMES[v.cookedId] = v.name;
+});
+Object.values(BOARD_PRODUCE_ITEMS).forEach(v => {
+  if (v.cleanUncutId && !ITEM_NAMES[v.cleanUncutId]) ITEM_NAMES[v.cleanUncutId] = v.name;
+  if (v.dirtyUncutId && !ITEM_NAMES[v.dirtyUncutId]) ITEM_NAMES[v.dirtyUncutId] = v.name;
+  if (v.slicedId && !ITEM_NAMES[v.slicedId]) ITEM_NAMES[v.slicedId] = v.name;
+});
+Object.entries(SINK_WASHABLE_ITEMS).forEach(([k, v]) => {
+  ITEM_NAMES[k] = v.name;
+  if (v.washedId && !ITEM_NAMES[v.washedId]) ITEM_NAMES[v.washedId] = v.name;
+});
+
+const STATION_CATEGORIES = [
+  { id: 'all', name: 'All', items: [] },
+  { id: 'patty', name: 'Patty', items: ['raw-beef-patty', 'beef-patty', 'raw-chicken-patty', 'chicken-patty', 'raw-fish-patty', 'fish-patty', 'raw-hashbrown', 'hashbrown'] },
+  { id: 'vegetables', name: 'Vegetables', items: ['lettuce', 'uncut-lettuce', 'unwashed-uncut-lettuce', 'tomato', 'uncut-tomato', 'unwashed-uncut-tomato', 'pickles', 'uncut-pickles', 'unwashed-uncut-pickles', 'red-onion', 'uncut-red-onion', 'unwashed-uncut-red-onion', 'white-onion', 'uncut-white-onion', 'unwashed-uncut-white-onion', 'champignons', 'raw-champignons', 'uncut-champignons', 'unwashed-uncut-champignons'] },
+  { id: 'protein', name: 'Protein', items: ['cheese', 'raw-cheese', 'uncut-cheese', 'fried-bacon', 'raw-bacon', 'fried-egg', 'raw-egg'] }
+];
+
+const GRILL_RAW_LIST = Object.entries(GRILLABLE_ITEMS).map(([id, cfg]) => ({ id, ...cfg }));
+const GRILL_COOKED_LIST = Object.values(GRILLABLE_ITEMS).map(cfg => ({
+  id: cfg.cookedId,
+  name: cfg.name,
+  image: cfg.cookedImage || ITEM_IMAGES[cfg.cookedId],
+  category: cfg.category
+}));
+
+const BOARD_UNCUT_LIST = Object.values(BOARD_PRODUCE_ITEMS).map(cfg => ({
+  id: cfg.key,
+  name: cfg.name,
+  cleanUncutId: cfg.cleanUncutId,
+  dirtyUncutId: cfg.dirtyUncutId,
+  slicedId: cfg.slicedId,
+  image: cfg.rawImage || ITEM_IMAGES[cfg.cleanUncutId],
+  cutTime: cfg.cutTime,
+  category: cfg.category
+}));
+
+const BOARD_SLICED_LIST = Object.values(BOARD_PRODUCE_ITEMS).map(cfg => ({
+  id: cfg.slicedId,
+  name: cfg.name,
+  image: cfg.slicedImage || ITEM_IMAGES[cfg.slicedId],
+  category: cfg.category
+}));
+
+const SINK_UNWASHED_LIST = Object.entries(SINK_WASHABLE_ITEMS).map(([id, cfg]) => ({
+  id,
+  name: cfg.name,
+  washedId: cfg.washedId,
+  image: cfg.rawImage || ITEM_IMAGES[id],
+  washTime: cfg.washTime,
+  category: cfg.category
+}));
+
+const SINK_WASHED_LIST = Object.values(SINK_WASHABLE_ITEMS).map(cfg => ({
+  id: cfg.washedId,
+  name: cfg.name,
+  image: cfg.washedImage || ITEM_IMAGES[cfg.washedId],
+  category: cfg.category
+}));
 
 let selectedGrillRawCategory = 'all';
 let selectedGrillCookedCategory = 'all';
@@ -52,7 +120,7 @@ let selectedSinkWashedCategory = 'all';
 function getCategoryTabsHtml(callbackName, activeCat) {
   return `
     <div class="panel-category-tabs" id="cat-tabs-${callbackName}">
-      ${ASSEMBLY_CATEGORIES.map(c => `
+      ${STATION_CATEGORIES.map(c => `
         <button class="panel-tab-btn ${activeCat === c.id ? 'active' : ''}" onclick="handleTabClick('${callbackName}', '${c.id}')">${c.name}</button>
       `).join('')}
     </div>
@@ -61,7 +129,7 @@ function getCategoryTabsHtml(callbackName, activeCat) {
 
 function matchesCategory(itemId, catId) {
   if (catId === 'all') return true;
-  const cat = ASSEMBLY_CATEGORIES.find(c => c.id === catId);
+  const cat = STATION_CATEGORIES.find(c => c.id === catId);
   return cat ? cat.items.includes(itemId) : true;
 }
 
@@ -161,7 +229,7 @@ export function renderGrillMenu() {
   menu.parentElement.insertBefore(getCategoryTabsHtml('setGrillRawCategory', selectedGrillRawCategory), menu);
 
   menu.innerHTML = '';
-  GRILL_RAW_ITEMS.filter(item => matchesCategory(item.id, selectedGrillRawCategory)).forEach(item => {
+  GRILL_RAW_LIST.filter(item => matchesCategory(item.id, selectedGrillRawCategory)).forEach(item => {
     const count = state.ingredientStock[item.id] ?? 0;
     const isDirty = (state.dirtyStock[item.id] ?? 0) >= count && count > 0;
     const isGlowing = (state.glowingStock[item.id] ?? 0) > 0;
@@ -171,8 +239,8 @@ export function renderGrillMenu() {
     card.innerHTML = `
       <div class="ingredient-card-top">
         <div class="ingredient-info-row">
-          <img src="${item.image}" alt="${ITEM_NAMES[item.id] || item.id}" class="${isDirty ? 'unwashed-filter' : ''} ${isGlowing ? 'orange-glow-item' : ''}">
-          <span class="ingredient-name">${ITEM_NAMES[item.id] || item.id}</span>
+          <img src="${item.menuImage || item.rawImage}" alt="${item.name}" class="${isDirty ? 'unwashed-filter' : ''} ${isGlowing ? 'orange-glow-item' : ''}">
+          <span class="ingredient-name">${item.name}</span>
         </div>
         ${state.currentGameMode !== 'sandbox' ? `<span class="ingredient-stock-count">x${count}</span>` : ''}
       </div>
@@ -191,7 +259,7 @@ export function renderGrillMenu() {
   cookedTabsWrap.innerHTML = getCategoryTabsHtml('setGrillCookedCategory', selectedGrillCookedCategory);
   menu.appendChild(cookedTabsWrap.firstElementChild);
 
-  GRILL_COOKED_ITEMS.filter(c => matchesCategory(c.id, selectedGrillCookedCategory)).forEach(c => {
+  GRILL_COOKED_LIST.filter(c => matchesCategory(c.id, selectedGrillCookedCategory)).forEach(c => {
     const count = state.ingredientStock[c.id] ?? 0;
     const isDirty = (state.dirtyStock[c.id] ?? 0) >= count && count > 0;
     const isGlowing = (state.glowingStock[c.id] ?? 0) > 0;
@@ -201,8 +269,8 @@ export function renderGrillMenu() {
     card.innerHTML = `
       <div class="ingredient-card-top">
         <div class="ingredient-info-row">
-          <img src="${c.image}" alt="${ITEM_NAMES[c.id] || c.id}" class="${isDirty ? 'unwashed-filter' : ''} ${isGlowing ? 'orange-glow-item' : ''}">
-          <span class="ingredient-name">${ITEM_NAMES[c.id] || c.id}</span>
+          <img src="${c.image}" alt="${c.name}" class="${isDirty ? 'unwashed-filter' : ''} ${isGlowing ? 'orange-glow-item' : ''}">
+          <span class="ingredient-name">${c.name}</span>
         </div>
         ${state.currentGameMode !== 'sandbox' ? `<span class="ingredient-stock-count">x${count}</span>` : ''}
       </div>
@@ -221,31 +289,21 @@ export function addItemToGrill(itemConfig) {
     return;
   }
 
-  let isDirty = false;
-  let isGlowing = false;
-  if (state.currentGameMode !== 'sandbox') {
-    const consumed = consumeStockUnitWithPriority(itemConfig.id);
-    if (!consumed) {
-      playSound(SOUNDS.wrongOrder);
-      showToast(`No ${ITEM_NAMES[itemConfig.id] || itemConfig.id} left!`, '', 'error');
-      return;
-    }
-    isDirty = consumed.isDirty;
-    isGlowing = consumed.isGlowing;
-    recordStatEvent('item_used', { itemId: itemConfig.id, qty: 1 });
-  } else {
-    const consumed = consumeStockUnitWithPriority(itemConfig.id);
-    isDirty = consumed.isDirty;
-    isGlowing = consumed.isGlowing;
-    recordStatEvent('item_used', { itemId: itemConfig.id, qty: 1 });
+  const consumed = consumeStockUnitWithPriority(itemConfig.id);
+  if (state.currentGameMode !== 'sandbox' && !consumed) {
+    playSound(SOUNDS.wrongOrder);
+    showToast(`No ${itemConfig.name} left!`, '', 'error');
+    return;
   }
+  const isDirty = consumed ? consumed.isDirty : false;
+  const isGlowing = consumed ? consumed.isGlowing : false;
+  recordStatEvent('item_used', { itemId: itemConfig.id, qty: 1 });
 
   if (isInstantFinishActive()) {
     recordStatEvent('station_cooked');
-    const cookedTargetId = itemConfig.cookedId;
-    addProducedItemToStock(cookedTargetId, { isDirty, isGlowing });
+    addProducedItemToStock(itemConfig.cookedId, { isDirty, isGlowing });
     playSound(SOUNDS.complete);
-    showToast('Cooked!', `${ITEM_NAMES[cookedTargetId] || cookedTargetId} is ready`, 'success');
+    showToast('Cooked!', `${itemConfig.name} is ready`, 'success');
     renderGrillMenu();
     return;
   }
@@ -255,8 +313,8 @@ export function addItemToGrill(itemConfig) {
     itemId: itemConfig.id,
     cookedId: itemConfig.cookedId,
     stockId: itemConfig.id,
-    rawImage: RAW_ITEM_IMAGES[itemConfig.id] || itemConfig.image,
-    cookedImage: ITEM_IMAGES[itemConfig.cookedId],
+    rawImage: itemConfig.rawImage || RAW_ITEM_IMAGES[itemConfig.id] || itemConfig.menuImage,
+    cookedImage: itemConfig.cookedImage || ITEM_IMAGES[itemConfig.cookedId],
     state: 'cooking_side1',
     startTime: Date.now(),
     sideDuration: sideDurationMs,
@@ -274,43 +332,29 @@ export function addItemToGrill(itemConfig) {
 }
 
 export function addCookedItemToAssemblyFromGrill(cookedConfig) {
-  if (state.currentBurger.length >= 30) {
+  if (state.currentBurger.length >= MAX_INGREDIENTS) {
     callHook('showLimitWarning');
     return;
   }
 
-  if (state.currentGameMode !== 'sandbox') {
-    const consumed = consumePreparedItemPreferClean(cookedConfig.id);
-    if (!consumed) {
-      playSound(SOUNDS.wrongOrder);
-      showToast(`No ${ITEM_NAMES[cookedConfig.id] || cookedConfig.id} left!`, '', 'error');
-      return;
-    }
-    state.currentBurger.push({
-      id: cookedConfig.id,
-      stockKey: cookedConfig.id,
-      name: ITEM_NAMES[cookedConfig.id] || cookedConfig.id,
-      image: cookedConfig.image,
-      isSauce: false,
-      isRaw: false,
-      rawId: null,
-      isDirty: consumed.isDirty,
-      isGlowing: consumed.isGlowing
-    });
-  } else {
-    const consumed = consumeStockUnitWithPriority(cookedConfig.id);
-    state.currentBurger.push({
-      id: cookedConfig.id,
-      stockKey: cookedConfig.id,
-      name: ITEM_NAMES[cookedConfig.id] || cookedConfig.id,
-      image: cookedConfig.image,
-      isSauce: false,
-      isRaw: false,
-      rawId: null,
-      isDirty: consumed.isDirty,
-      isGlowing: consumed.isGlowing
-    });
+  const consumed = consumePreparedItemPreferClean(cookedConfig.id);
+  if (state.currentGameMode !== 'sandbox' && !consumed) {
+    playSound(SOUNDS.wrongOrder);
+    showToast(`No ${cookedConfig.name} left!`, '', 'error');
+    return;
   }
+
+  state.currentBurger.push({
+    id: cookedConfig.id,
+    stockKey: cookedConfig.id,
+    name: cookedConfig.name,
+    image: cookedConfig.image,
+    isSauce: false,
+    isRaw: false,
+    rawId: null,
+    isDirty: consumed ? consumed.isDirty : false,
+    isGlowing: consumed ? consumed.isGlowing : false
+  });
 
   recordStatEvent('burger_assembled');
   callHook('saveBurgerState');
@@ -326,14 +370,12 @@ export function updateGrillLogic() {
     if (!slot) return;
 
     if (slot.state === 'cooking_side1') {
-      const elapsed = now - slot.startTime;
-      if (elapsed >= slot.sideDuration) {
+      if (now - slot.startTime >= slot.sideDuration) {
         slot.state = 'ready_to_flip';
         changed = true;
       }
     } else if (slot.state === 'cooking_side2') {
-      const elapsed = now - slot.startTime;
-      if (elapsed >= slot.sideDuration) {
+      if (now - slot.startTime >= slot.sideDuration) {
         slot.state = 'cooked';
         recordStatEvent('station_cooked');
         slot.burnStartTime = now;
@@ -373,7 +415,6 @@ export function handleGrillSlotClick(index) {
   }
 
   if (slot.state === 'ready_to_flip') {
-    const rawCfg = GRILL_RAW_ITEMS.find(r => r.id === slot.itemId) || { id: slot.itemId, image: slot.rawImage };
     if (state.minigamesEnabled) {
       openMinigame({
         station: 'grill',
@@ -515,7 +556,7 @@ export function renderBoardMenu() {
   menu.parentElement.insertBefore(getCategoryTabsHtml('setBoardUncutCategory', selectedBoardUncutCategory), menu);
 
   menu.innerHTML = '';
-  BOARD_UNCUT_ITEMS.filter(item => matchesCategory(item.id, selectedBoardUncutCategory)).forEach(item => {
+  BOARD_UNCUT_LIST.filter(item => matchesCategory(item.id, selectedBoardUncutCategory)).forEach(item => {
     const cleanCount = state.ingredientStock[item.cleanUncutId] ?? 0;
     const dirtyCount = item.dirtyUncutId ? (state.ingredientStock[item.dirtyUncutId] ?? 0) : 0;
     const totalCount = cleanCount + dirtyCount;
@@ -528,8 +569,8 @@ export function renderBoardMenu() {
     card.innerHTML = `
       <div class="ingredient-card-top">
         <div class="ingredient-info-row">
-          <img src="${item.image}" alt="${ITEM_NAMES[item.id] || item.id}" class="${isDirty ? 'unwashed-filter' : ''} ${isGlowing ? 'orange-glow-item' : ''}">
-          <span class="ingredient-name">${ITEM_NAMES[item.id] || item.id}</span>
+          <img src="${item.image}" alt="${item.name}" class="${isDirty ? 'unwashed-filter' : ''} ${isGlowing ? 'orange-glow-item' : ''}">
+          <span class="ingredient-name">${item.name}</span>
         </div>
         ${state.currentGameMode !== 'sandbox' ? `<span class="ingredient-stock-count">x${totalCount}</span>` : ''}
       </div>
@@ -548,7 +589,7 @@ export function renderBoardMenu() {
   slicedTabsWrap.innerHTML = getCategoryTabsHtml('setBoardSlicedCategory', selectedBoardSlicedCategory);
   menu.appendChild(slicedTabsWrap.firstElementChild);
 
-  BOARD_SLICED_ITEMS.filter(s => matchesCategory(s.id, selectedBoardSlicedCategory)).forEach(s => {
+  BOARD_SLICED_LIST.filter(s => matchesCategory(s.id, selectedBoardSlicedCategory)).forEach(s => {
     const count = state.ingredientStock[s.id] ?? 0;
     const isDirty = (state.dirtyStock[s.id] ?? 0) >= count && count > 0;
     const isGlowing = (state.glowingStock[s.id] ?? 0) > 0;
@@ -558,8 +599,8 @@ export function renderBoardMenu() {
     card.innerHTML = `
       <div class="ingredient-card-top">
         <div class="ingredient-info-row">
-          <img src="${s.image}" alt="${ITEM_NAMES[s.id] || s.id}" class="${isDirty ? 'unwashed-filter' : ''} ${isGlowing ? 'orange-glow-item' : ''}">
-          <span class="ingredient-name">${ITEM_NAMES[s.id] || s.id}</span>
+          <img src="${s.image}" alt="${s.name}" class="${isDirty ? 'unwashed-filter' : ''} ${isGlowing ? 'orange-glow-item' : ''}">
+          <span class="ingredient-name">${s.name}</span>
         </div>
         ${state.currentGameMode !== 'sandbox' ? `<span class="ingredient-stock-count">x${count}</span>` : ''}
       </div>
@@ -578,35 +619,23 @@ export function addItemToBoard(itemConfig) {
     return;
   }
 
-  let isDirty = false;
-  let isGlowing = false;
-  let consumedStockId = itemConfig.cleanUncutId;
-
-  if (state.currentGameMode !== 'sandbox') {
-    const consumed = consumeBoardProducePreferClean(itemConfig);
-    if (!consumed) {
-      playSound(SOUNDS.wrongOrder);
-      showToast(`No ${ITEM_NAMES[itemConfig.id] || itemConfig.id} left!`, '', 'error');
-      return;
-    }
-    isDirty = consumed.isDirty;
-    isGlowing = consumed.isGlowing;
-    consumedStockId = consumed.consumedStockId;
-    recordStatEvent('item_used', { itemId: consumedStockId, qty: 1 });
-  } else {
-    const consumed = consumeBoardProducePreferClean(itemConfig);
-    isDirty = consumed.isDirty;
-    isGlowing = consumed.isGlowing;
-    consumedStockId = consumed.consumedStockId;
-    recordStatEvent('item_used', { itemId: consumedStockId, qty: 1 });
+  const consumed = consumeBoardProducePreferClean(itemConfig);
+  if (state.currentGameMode !== 'sandbox' && !consumed) {
+    playSound(SOUNDS.wrongOrder);
+    showToast(`No ${itemConfig.name} left!`, '', 'error');
+    return;
   }
+  const isDirty = consumed ? consumed.isDirty : false;
+  const isGlowing = consumed ? consumed.isGlowing : false;
+  const consumedStockId = consumed ? consumed.consumedStockId : itemConfig.cleanUncutId;
+  recordStatEvent('item_used', { itemId: consumedStockId, qty: 1 });
 
   const cutDurationMs = getActionDurationSeconds(itemConfig.cutTime || 3) * 1000;
   if (isInstantFinishActive()) {
     recordStatEvent('station_cut');
     addProducedItemToStock(itemConfig.slicedId, { isDirty, isGlowing });
     playSound(SOUNDS.complete);
-    showToast('Sliced!', `${ITEM_NAMES[itemConfig.slicedId] || itemConfig.slicedId} is ready`, 'success');
+    showToast('Sliced!', `${itemConfig.name} is ready`, 'success');
     renderBoardMenu();
     return;
   }
@@ -667,43 +696,29 @@ export function startCuttingSlot(index) {
 }
 
 export function addSlicedItemToAssemblyFromBoard(slicedConfig) {
-  if (state.currentBurger.length >= 30) {
+  if (state.currentBurger.length >= MAX_INGREDIENTS) {
     callHook('showLimitWarning');
     return;
   }
 
-  if (state.currentGameMode !== 'sandbox') {
-    const consumed = consumePreparedItemPreferClean(slicedConfig.id);
-    if (!consumed) {
-      playSound(SOUNDS.wrongOrder);
-      showToast(`No ${ITEM_NAMES[slicedConfig.id] || slicedConfig.id} left!`, '', 'error');
-      return;
-    }
-    state.currentBurger.push({
-      id: slicedConfig.id,
-      stockKey: slicedConfig.id,
-      name: ITEM_NAMES[slicedConfig.id] || slicedConfig.id,
-      image: slicedConfig.image,
-      isSauce: false,
-      isRaw: false,
-      rawId: null,
-      isDirty: consumed.isDirty,
-      isGlowing: consumed.isGlowing
-    });
-  } else {
-    const consumed = consumeStockUnitWithPriority(slicedConfig.id);
-    state.currentBurger.push({
-      id: slicedConfig.id,
-      stockKey: slicedConfig.id,
-      name: ITEM_NAMES[slicedConfig.id] || slicedConfig.id,
-      image: slicedConfig.image,
-      isSauce: false,
-      isRaw: false,
-      rawId: null,
-      isDirty: consumed.isDirty,
-      isGlowing: consumed.isGlowing
-    });
+  const consumed = consumePreparedItemPreferClean(slicedConfig.id);
+  if (state.currentGameMode !== 'sandbox' && !consumed) {
+    playSound(SOUNDS.wrongOrder);
+    showToast(`No ${slicedConfig.name} left!`, '', 'error');
+    return;
   }
+
+  state.currentBurger.push({
+    id: slicedConfig.id,
+    stockKey: slicedConfig.id,
+    name: slicedConfig.name,
+    image: slicedConfig.image,
+    isSauce: false,
+    isRaw: false,
+    rawId: null,
+    isDirty: consumed ? consumed.isDirty : false,
+    isGlowing: consumed ? consumed.isGlowing : false
+  });
 
   recordStatEvent('burger_assembled');
   callHook('saveBurgerState');
@@ -805,7 +820,7 @@ export function renderSinkMenu() {
   menu.parentElement.insertBefore(getCategoryTabsHtml('setSinkUnwashedCategory', selectedSinkUnwashedCategory), menu);
 
   menu.innerHTML = '';
-  SINK_UNWASHED_ITEMS.filter(item => matchesCategory(item.id, selectedSinkUnwashedCategory)).forEach(item => {
+  SINK_UNWASHED_LIST.filter(item => matchesCategory(item.id, selectedSinkUnwashedCategory)).forEach(item => {
     const count = state.ingredientStock[item.id] ?? 0;
     const isDirty = (state.dirtyStock[item.id] ?? 0) >= count && count > 0;
     const isGlowing = (state.glowingStock[item.id] ?? 0) > 0;
@@ -815,8 +830,8 @@ export function renderSinkMenu() {
     card.innerHTML = `
       <div class="ingredient-card-top">
         <div class="ingredient-info-row">
-          <img src="${item.image}" alt="${ITEM_NAMES[item.id] || item.id}" class="${isDirty ? 'unwashed-filter' : ''} ${isGlowing ? 'orange-glow-item' : ''}">
-          <span class="ingredient-name">${ITEM_NAMES[item.id] || item.id}</span>
+          <img src="${item.image}" alt="${item.name}" class="${isDirty ? 'unwashed-filter' : ''} ${isGlowing ? 'orange-glow-item' : ''}">
+          <span class="ingredient-name">${item.name}</span>
         </div>
         ${state.currentGameMode !== 'sandbox' ? `<span class="ingredient-stock-count">x${count}</span>` : ''}
       </div>
@@ -835,7 +850,7 @@ export function renderSinkMenu() {
   washedTabsWrap.innerHTML = getCategoryTabsHtml('setSinkWashedCategory', selectedSinkWashedCategory);
   menu.appendChild(washedTabsWrap.firstElementChild);
 
-  SINK_WASHED_ITEMS.filter(w => matchesCategory(w.id, selectedSinkWashedCategory)).forEach(w => {
+  SINK_WASHED_LIST.filter(w => matchesCategory(w.id, selectedSinkWashedCategory)).forEach(w => {
     const count = state.ingredientStock[w.id] ?? 0;
     const isDirty = (state.dirtyStock[w.id] ?? 0) >= count && count > 0;
     const isGlowing = (state.glowingStock[w.id] ?? 0) > 0;
@@ -845,8 +860,8 @@ export function renderSinkMenu() {
     card.innerHTML = `
       <div class="ingredient-card-top">
         <div class="ingredient-info-row">
-          <img src="${w.image}" alt="${ITEM_NAMES[w.id] || w.id}" class="${isDirty ? 'unwashed-filter' : ''} ${isGlowing ? 'orange-glow-item' : ''}">
-          <span class="ingredient-name">${ITEM_NAMES[w.id] || w.id}</span>
+          <img src="${w.image}" alt="${w.name}" class="${isDirty ? 'unwashed-filter' : ''} ${isGlowing ? 'orange-glow-item' : ''}">
+          <span class="ingredient-name">${w.name}</span>
         </div>
         ${state.currentGameMode !== 'sandbox' ? `<span class="ingredient-stock-count">x${count}</span>` : ''}
       </div>
@@ -865,27 +880,20 @@ export function addItemToSink(itemConfig) {
     return;
   }
 
-  let isGlowing = false;
-  if (state.currentGameMode !== 'sandbox') {
-    const consumed = consumeStockUnitWithPriority(itemConfig.id);
-    if (!consumed) {
-      playSound(SOUNDS.wrongOrder);
-      showToast(`No ${ITEM_NAMES[itemConfig.id] || itemConfig.id} left!`, '', 'error');
-      return;
-    }
-    isGlowing = consumed.isGlowing;
-    recordStatEvent('item_used', { itemId: itemConfig.id, qty: 1 });
-  } else {
-    const consumed = consumeStockUnitWithPriority(itemConfig.id);
-    isGlowing = consumed.isGlowing;
-    recordStatEvent('item_used', { itemId: itemConfig.id, qty: 1 });
+  const consumed = consumeStockUnitWithPriority(itemConfig.id);
+  if (state.currentGameMode !== 'sandbox' && !consumed) {
+    playSound(SOUNDS.wrongOrder);
+    showToast(`No ${itemConfig.name} left!`, '', 'error');
+    return;
   }
+  const isGlowing = consumed ? consumed.isGlowing : false;
+  recordStatEvent('item_used', { itemId: itemConfig.id, qty: 1 });
 
   if (isInstantFinishActive()) {
     recordStatEvent('station_washed');
     addProducedItemToStock(itemConfig.washedId, { isDirty: false, isGlowing });
     playSound(SOUNDS.complete);
-    showToast('Washed!', `${ITEM_NAMES[itemConfig.washedId] || itemConfig.washedId} is clean`, 'success');
+    showToast('Washed!', `${itemConfig.name} is clean`, 'success');
     renderSinkMenu();
     return;
   }
@@ -896,7 +904,7 @@ export function addItemToSink(itemConfig) {
     washedId: itemConfig.washedId,
     stockId: itemConfig.id,
     unwashedImage: itemConfig.image,
-    washedImage: ITEM_IMAGES[itemConfig.washedId],
+    washedImage: ITEM_IMAGES[itemConfig.washedId] || itemConfig.image,
     state: 'unwashed',
     startTime: null,
     washDuration: washDurationMs,
@@ -948,43 +956,29 @@ export function startWashingSlot(index) {
 }
 
 export function addWashedItemToAssemblyFromSink(washedConfig) {
-  if (state.currentBurger.length >= 30) {
+  if (state.currentBurger.length >= MAX_INGREDIENTS) {
     callHook('showLimitWarning');
     return;
   }
 
-  if (state.currentGameMode !== 'sandbox') {
-    const consumed = consumePreparedItemPreferClean(washedConfig.id);
-    if (!consumed) {
-      playSound(SOUNDS.wrongOrder);
-      showToast(`No ${ITEM_NAMES[washedConfig.id] || washedConfig.id} left!`, '', 'error');
-      return;
-    }
-    state.currentBurger.push({
-      id: washedConfig.id,
-      stockKey: washedConfig.id,
-      name: ITEM_NAMES[washedConfig.id] || washedConfig.id,
-      image: washedConfig.image,
-      isSauce: false,
-      isRaw: false,
-      rawId: null,
-      isDirty: consumed.isDirty,
-      isGlowing: consumed.isGlowing
-    });
-  } else {
-    const consumed = consumeStockUnitWithPriority(washedConfig.id);
-    state.currentBurger.push({
-      id: washedConfig.id,
-      stockKey: washedConfig.id,
-      name: ITEM_NAMES[washedConfig.id] || washedConfig.id,
-      image: washedConfig.image,
-      isSauce: false,
-      isRaw: false,
-      rawId: null,
-      isDirty: consumed.isDirty,
-      isGlowing: consumed.isGlowing
-    });
+  const consumed = consumePreparedItemPreferClean(washedConfig.id);
+  if (state.currentGameMode !== 'sandbox' && !consumed) {
+    playSound(SOUNDS.wrongOrder);
+    showToast(`No ${washedConfig.name} left!`, '', 'error');
+    return;
   }
+
+  state.currentBurger.push({
+    id: washedConfig.id,
+    stockKey: washedConfig.id,
+    name: washedConfig.name,
+    image: washedConfig.image,
+    isSauce: false,
+    isRaw: false,
+    rawId: null,
+    isDirty: consumed ? consumed.isDirty : false,
+    isGlowing: consumed ? consumed.isGlowing : false
+  });
 
   recordStatEvent('burger_assembled');
   callHook('saveBurgerState');
