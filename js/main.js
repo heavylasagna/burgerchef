@@ -168,22 +168,41 @@ document.addEventListener('DOMContentLoaded', () => {
   updateAchievementsBadge();
   restoreActiveMinigameIfNeeded();
 
+  const syncStationTimestampsOnPause = (slots) => {
+    if (!Array.isArray(slots)) return;
+    const now = Date.now();
+    slots.forEach(slot => {
+      if (!slot) return;
+      if (typeof slot.lastTickTime === 'number') slot.lastTickTime = now;
+      if (typeof slot.lastUpdateTime === 'number') slot.lastUpdateTime = now;
+    });
+  };
+
   setInterval(() => {
-    if (isGamePaused()) return;
+    if (isGamePaused()) {
+      syncStationTimestampsOnPause(state.sinkSlots);
+      return;
+    }
     updateSinkLogic();
     if (state.currentScreen === 'sink') renderSink();
     else updateStationNotificationDots();
   }, 50);
 
   setInterval(() => {
-    if (isGamePaused()) return;
+    if (isGamePaused()) {
+      syncStationTimestampsOnPause(state.boardSlots);
+      return;
+    }
     updateBoardLogic();
     if (state.currentScreen === 'board') renderBoard();
     else updateStationNotificationDots();
   }, 50);
 
   setInterval(() => {
-    if (isGamePaused()) return;
+    if (isGamePaused()) {
+      syncStationTimestampsOnPause(state.grillSlots);
+      return;
+    }
     updateGrillLogic();
     if (state.currentScreen === 'grill') renderGrill();
     else updateStationNotificationDots();
