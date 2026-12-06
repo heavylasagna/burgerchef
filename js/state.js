@@ -47,7 +47,7 @@ export const state = {
   hooks: {}
 };
 
-const MAX_LOG_ENTRIES = 250;
+const MAX_LOG_ENTRIES = 500;
 
 export function formatCurrentLogTime(ts = Date.now()) {
   const d = new Date(ts);
@@ -59,27 +59,38 @@ export function formatCurrentLogTime(ts = Date.now()) {
 
 export function saveLogsState() {
   try {
-    localStorage.setItem(getModeKey('burger_order_logs'), JSON.stringify(state.orderLogs.slice(0, MAX_LOG_ENTRIES)));
-    localStorage.setItem(getModeKey('burger_activity_logs'), JSON.stringify(state.activityLogs.slice(0, MAX_LOG_ENTRIES)));
+    localStorage.setItem(getModeKey('burger_order_logs'), JSON.stringify((state.orderLogs || []).slice(0, MAX_LOG_ENTRIES)));
+    localStorage.setItem(getModeKey('burger_activity_logs'), JSON.stringify((state.activityLogs || []).slice(0, MAX_LOG_ENTRIES)));
   } catch (e) {}
 }
 
-function createLogEntry(tab, payload = {}) {
+function createOrderLogEntry(payload = {}) {
   const now = Date.now();
   return {
     id: `${now}_${Math.random().toString(36).slice(2, 8)}`,
-    tab,
     timestamp: now,
     time: formatCurrentLogTime(now),
     status: payload.status || 'info',
-    title: String(payload.title || ''),
-    details: String(payload.details || ''),
-    meta: Array.isArray(payload.meta) ? payload.meta.filter(Boolean).map(String) : []
+    recipeName: String(payload.recipeName || 'Unknown Order'),
+    clientTrait: String(payload.clientTrait || 'None'),
+    servedText: String(payload.servedText || ''),
+    servedItems: Array.isArray(payload.servedItems) ? payload.servedItems : [],
+    rewardText: String(payload.rewardText || 'Skipped')
+  };
+}
+
+function createActivityLogEntry(payload = {}) {
+  const now = Date.now();
+  return {
+    id: `${now}_${Math.random().toString(36).slice(2, 8)}`,
+    timestamp: now,
+    time: formatCurrentLogTime(now),
+    text: String(payload.text || payload.title || '')
   };
 }
 
 export function appendOrderLog(payload = {}) {
-  const entry = createLogEntry('orders', payload);
+  const entry = createOrderLogEntry(payload);
   state.orderLogs = [entry, ...(Array.isArray(state.orderLogs) ? state.orderLogs : [])].slice(0, MAX_LOG_ENTRIES);
   saveLogsState();
   callHook('onLogsUpdated', 'orders');
@@ -87,7 +98,11 @@ export function appendOrderLog(payload = {}) {
 }
 
 export function appendActivityLog(payload = {}) {
-  const entry = createLogEntry('activity', payload);
+  const text = typeof payload === 'string'
+    ? payload
+    : String(payload.text || (payload.details ? `${payload.title}: ${payload.details}` : payload.title) || '');
+  if (!text.trim()) return null;
+  const entry = createActivityLogEntry({ text });
   state.activityLogs = [entry, ...(Array.isArray(state.activityLogs) ? state.activityLogs : [])].slice(0, MAX_LOG_ENTRIES);
   saveLogsState();
   callHook('onLogsUpdated', 'activity');
@@ -616,12 +631,7 @@ export function showToast(title, message, type = 'info', logActivity = true) {
   }, 3500);
 
   if (logActivity && (title || message)) {
-    appendActivityLog({
-      status: type || 'info',
-      title: title || 'Notification',
-      details: message || '',
-      meta: ['Toast']
-    });
+    appendActivityLog(message ? `${title}: ${message}` : title);
   }
 }
 
