@@ -12,7 +12,6 @@ import {
   registerHook,
   callHook,
   getModeKey,
-  isSettingsModalOpen,
   getCurrentSpeed,
   getOrderMultiplier,
   getPoisonPenaltyMultiplier,
@@ -22,7 +21,6 @@ import {
   getCharmPenaltyDiscount,
   getTurboBaseDurationSeconds,
   updateMoneyDisplay,
-  recordOrderHistory,
   showToast
 } from './state.js';
 import { SOUNDS, playSound, positionMusicToast } from './audio.js';
@@ -171,7 +169,6 @@ function applyCriticSkippedPenalty(activeOrderCost) {
   }
   updateCriticModifierBadge();
   showToast('Critic Order Skipped!', `Fine -$${penalty.toFixed(2)} & 50% off next ${affectedCount} orders.`, 'error');
-  return penalty;
 }
 
 export function updateCriticModifierBadge() {
@@ -202,36 +199,16 @@ export function updateCriticModifierBadge() {
   });
 }
 
-function getRecipeEntryName(entry) {
-  return entry?.name || entry?.title || '';
-}
-
 function pickRandomRecipeForCustomer(requireComplex = false) {
   const unlockedSecret = SECRET_ACHIEVEMENTS.filter(a => state.unlockedAchievements[a.id] && a.ids && a.ids.length > 0);
-  const fullPool = [...REGULAR_RECIPES, ...unlockedSecret];
-  let candidatePool = fullPool;
-
-  if (requireComplex && fullPool.length > 0) {
-    const sorted = [...fullPool].sort((a, b) => b.ids.length - a.ids.length);
+  const pool = [...REGULAR_RECIPES, ...unlockedSecret];
+  if (requireComplex && pool.length > 0) {
+    const sorted = [...pool].sort((a, b) => b.ids.length - a.ids.length);
     const topCount = Math.max(1, Math.min(3, Math.ceil(sorted.length * 0.35)));
-    candidatePool = sorted.slice(0, topCount);
+    const topPool = sorted.slice(0, topCount);
+    return topPool[Math.floor(Math.random() * topPool.length)];
   }
-
-  const lastName = state.lastOrderName;
-  if (lastName && candidatePool.length > 1) {
-    const filtered = candidatePool.filter(item => getRecipeEntryName(item) !== lastName);
-    if (filtered.length > 0) {
-      candidatePool = filtered;
-    }
-  }
-
-  const chosen = candidatePool[Math.floor(Math.random() * candidatePool.length)];
-  const chosenName = getRecipeEntryName(chosen);
-  if (chosenName) {
-    state.lastOrderName = chosenName;
-    localStorage.setItem(getModeKey('last_order_name'), chosenName);
-  }
-  return chosen;
+  return pool[Math.floor(Math.random() * pool.length)];
 }
 
 function generateCustomerTraitsForOrder() {
@@ -277,7 +254,7 @@ export function startIndecisiveDiceLoop() {
   if (!traits.includes('indecisive') || state.currentActiveOrder.hasChangedOrder) return;
 
   indecisiveDiceInterval = setInterval(() => {
-    if (isSettingsModalOpen() || callHook('isMinigameActive')) return;
+    if (callHook('isMinigameActive')) return;
     if (!state.currentActiveOrder || !(state.currentActiveOrder.traits || []).includes('indecisive') || state.currentActiveOrder.hasChangedOrder) {
       stopIndecisiveDiceLoop();
       return;
@@ -290,8 +267,6 @@ export function startIndecisiveDiceLoop() {
       const nextRecipe = candidates.length > 0 ? candidates[Math.floor(Math.random() * candidates.length)] : pickRandomRecipeForCustomer(false);
       state.currentActiveOrder.name = nextRecipe.name || nextRecipe.title;
       state.currentActiveOrder.ids = nextRecipe.ids;
-      state.lastOrderName = state.currentActiveOrder.name;
-      localStorage.setItem(getModeKey('last_order_name'), state.lastOrderName);
 
       let extraTimeMsg = '';
       if (state.currentGameMode === 'turbo' && Math.random() < 0.50) {
@@ -315,7 +290,7 @@ window.openCustomerTraitsModal = function (e) {
   const modal = document.getElementById('customerTraitsModal');
   const title = document.getElementById('customerTraitsModalTitle');
   const body = document.getElementById('customerTraitsModalBody');
-  if (title) title.innerText = 'Customer traits';
+  if (title) title.innerText = 'Customer Traits';
   if (body) {
     body.innerHTML = state.currentActiveOrder.traits.map(traitId => {
       const t = CUSTOMER_TRAITS[traitId];
@@ -433,38 +408,23 @@ function countRecipeDiscrepancies(burgerLayers, targetIds) {
   return discrepancies;
 }
 
-function formatLayersSummary(layersOrIds) {
-  if (!Array.isArray(layersOrIds) || layersOrIds.length === 0) return 'Empty';
-  return layersOrIds.map(entry => {
-    if (typeof entry === 'string') return entry;
-    const base = normalizeIngredientIdForOrder(entry.id);
-    const tags = [];
-    if (entry.isDirty) tags.push('dirty');
-    if (hasRawCookedMismatch([entry])) tags.push('raw');
-    if (entry.isGlowing) tags.push('shiny');
-    return tags.length ? `${base} (${tags.join(', ')})` : base;
-  }).join(' → ');
-}
-
 export function checkOrderSubmission() {
   if (!state.currentActiveOrder) return;
   stopIndecisiveDiceLoop();
 
-  const submittedOrder = state.currentActiveOrder;
-  const assembledSnapshot = [...state.currentBurger];
-  const normalizedIds = assembledSnapshot.map(i => normalizeIngredientIdForOrder(i.id));
-  const traits = Array.isArray(submittedOrder.traits) ? submittedOrder.traits : [];
+  const normalizedIds = state.currentBurger.map(i => normalizeIngredientIdForOrder(i.id));
+  const traits = Array.isArray(state.currentActiveOrder.traits) ? state.currentActiveOrder.traits : [];
   const isCritic = traits.includes('critic');
   const isModest = traits.includes('modest');
   const isCapricious = traits.includes('capricious');
   const isVip = traits.includes('vip');
 
-  const targetIds = submittedOrder.ids || [];
-  const hasAnyDirty = assembledSnapshot.some(l => Boolean(l.isDirty));
-  const hasAnyRawMismatch = hasRawCookedMismatch(assembledSnapshot);
+  const targetIds = state.currentActiveOrder.ids;
+  const hasAnyDirty = state.currentBurger.some(l => Boolean(l.isDirty));
+  const hasAnyRawMismatch = hasRawCookedMismatch(state.currentBurger);
   const isExactSequenceMatch = normalizedIds.length === targetIds.length && normalizedIds.every((v, i) => v === targetIds[i]);
   const isMixedOrderMatch = !isExactSequenceMatch && getCharmLevel() >= 1 && areIngredientsSetEqual(normalizedIds, targetIds);
-  const discrepancies = countRecipeDiscrepancies(assembledSnapshot, targetIds);
+  const discrepancies = countRecipeDiscrepancies(state.currentBurger, targetIds);
   const exceedsMaxDiscrepancies = discrepancies > 3;
 
   const isCorrect = isCritic
@@ -472,7 +432,7 @@ export function checkOrderSubmission() {
     : (!exceedsMaxDiscrepancies && (isExactSequenceMatch || isMixedOrderMatch || discrepancies > 0));
 
   const charmLv = getCharmLevel();
-  const rawPoisonChance = calculatePoisonChance(assembledSnapshot);
+  const rawPoisonChance = calculatePoisonChance(state.currentBurger);
   const charmPoisonReduction = charmLv >= 3 ? 0.5 : (charmLv >= 2 ? 0.25 : 0);
   let effectivePoisonChance = Math.max(0, rawPoisonChance * (1 - charmPoisonReduction));
   if (isModest) effectivePoisonChance *= 0.45;
@@ -482,14 +442,9 @@ export function checkOrderSubmission() {
   const modestForgivesFlaw = isModest && isCorrect && !isPoisoned && (hasAnyDirty || hasAnyRawMismatch || isMixedOrderMatch || discrepancies > 0) && Math.random() < 0.65;
   const capriciousComplains = isCapricious && isCorrect && !isPoisoned && (hasAnyDirty || hasAnyRawMismatch || isMixedOrderMatch || discrepancies > 0) && Math.random() < 0.60;
 
-  const cost = getBurgerCost(assembledSnapshot);
-  const glowBonus = calculateGlowingBonus(assembledSnapshot);
+  const cost = getBurgerCost(state.currentBurger);
+  const glowBonus = calculateGlowingBonus(state.currentBurger);
   const penaltyFactor = Math.max(0.25, 1 - getCharmPenaltyDiscount());
-
-  const errorDetailsList = [];
-  if (!isExactSequenceMatch) errorDetailsList.push(`mismatch/order (diff: ${discrepancies})`);
-  if (hasAnyDirty) errorDetailsList.push('unwashed items');
-  if (hasAnyRawMismatch) errorDetailsList.push('raw items');
 
   const advanceToNextOrder = () => {
     if (state.currentGameMode === 'turbo') {
@@ -524,7 +479,6 @@ export function checkOrderSubmission() {
     playSound(SOUNDS.complete);
     callHook('trackQuestProgress', 'make_burgers', 1);
     const partialMatch = !modestForgivesFlaw && discrepancies > 0;
-    let totalPayout = 0;
 
     if (state.currentGameMode !== 'sandbox') {
       let reward = Math.round(cost * getOrderMultiplier() * 100) / 100;
@@ -549,7 +503,7 @@ export function checkOrderSubmission() {
         }
       }
       reward += glowBonus;
-      totalPayout = Math.round(reward * 100) / 100;
+      const totalPayout = Math.round(reward * 100) / 100;
       state.playerMoney += totalPayout;
       updateMoneyDisplay(totalPayout, true);
       callHook('trackQuestProgress', 'earn_money', totalPayout);
@@ -566,20 +520,11 @@ export function checkOrderSubmission() {
         saveCriticCooldownState();
       }
       showToast('Critic Impressed! 🧐✨', `Perfection! Bonus awarded & +50% boost on next ${affectedCount} orders.${glowSuffix}`, 'success');
-    } else if (isVip) showToast('VIP Served! 👑', `${submittedOrder.name} complete with tip!${glowSuffix}`, 'success');
-    else if (modestForgivesFlaw) showToast('Modest Customer 😇', `${submittedOrder.name} accepted!${glowSuffix}`, 'success');
+    } else if (isVip) showToast('VIP Served! 👑', `${state.currentActiveOrder.name} complete with tip!${glowSuffix}`, 'success');
+    else if (modestForgivesFlaw) showToast('Modest Customer 😇', `${state.currentActiveOrder.name} accepted!${glowSuffix}`, 'success');
     else if (isMixedOrderMatch) showToast('Charm Saved You! ✨', `Mixed layer order accepted with Charm!${glowSuffix}`, 'success');
     else if (partialMatch) showToast('Order Complete!', `Reduced reward due to mismatched recipe.${glowSuffix}`, 'warning');
-    else showToast('Order Complete!', `${submittedOrder.name} served successfully!${glowSuffix}`, 'success');
-
-    recordOrderHistory({
-      traits,
-      orderedBurger: `${submittedOrder.name} [${formatLayersSummary(targetIds)}]`,
-      assembledBurger: formatLayersSummary(assembledSnapshot),
-      outcome: partialMatch ? 'partial match' : 'completed',
-      details: partialMatch ? errorDetailsList.join(', ') : (modestForgivesFlaw ? 'forgiven by modest customer' : (isMixedOrderMatch ? 'mixed order accepted with Charm' : 'exact match')),
-      moneyDelta: totalPayout
-    });
+    else showToast('Order Complete!', `${state.currentActiveOrder.name} served successfully!${glowSuffix}`, 'success');
 
     if (state.currentGameMode === 'turbo') triggerRandomOrder();
     else { state.currentActiveOrder = null; localStorage.removeItem(getModeKey('current_active_order')); }
@@ -609,31 +554,12 @@ export function checkOrderSubmission() {
       updateMoneyDisplay(penalty, false);
     }
 
-    let outcomeLabel = 'partial match';
-    if (isPoisoned) {
-      outcomeLabel = 'poisoning';
-      errorDetailsList.unshift(`poison chance ${(effectivePoisonChance * 100).toFixed(0)}%`);
-    } else if (exceedsMaxDiscrepancies) {
-      outcomeLabel = 'failed';
-    }
-    if (capriciousComplains) errorDetailsList.push('capricious complaint');
-    if (isCritic && !isCorrect) errorDetailsList.push('critic strict check');
-
     if (isCritic && isPoisoned) showToast('Critic Poisoned! 🤢🧐', `Fail + poisoning fine -$${penalty.toFixed(2)} & 50% off next ${getCriticAffectedOrdersCount()} orders.`, 'error');
     else if (isPoisoned) showToast('Food Poisoning! 🤢', `Client got sick! Penalty: -$${penalty.toFixed(2)}`, 'error');
     else if (isCritic) showToast('Critic Disappointed! 🧐', `Fine -$${penalty.toFixed(2)} & 50% off next ${getCriticAffectedOrdersCount()} orders.`, 'error');
     else if (capriciousComplains) showToast('Capricious Complaint! 😤', `Customer complained! -$${penalty.toFixed(2)} penalty`, 'error');
     else if (exceedsMaxDiscrepancies) showToast('Order Rejected!', `Too many discrepancies (${discrepancies} > 3). -$${penalty.toFixed(2)} penalty`, 'error');
     else showToast('Wrong order!', `-$${penalty.toFixed(2)} penalty`, 'error');
-
-    recordOrderHistory({
-      traits,
-      orderedBurger: `${submittedOrder.name} [${formatLayersSummary(targetIds)}]`,
-      assembledBurger: formatLayersSummary(assembledSnapshot),
-      outcome: outcomeLabel,
-      details: errorDetailsList.join(', ') || 'wrong recipe',
-      moneyDelta: -penalty
-    });
 
     consumeCriticModifierAfterOrder();
     advanceToNextOrder();
@@ -653,9 +579,8 @@ export function handleForceOrderClick() {
 export function handleSkipOrderClick() {
   playSound(SOUNDS.buttons);
   if (getCurrentSpeed() === 'no-orders' && !state.currentActiveOrder) { showToast('No active order', '', 'warning'); return; }
-  const skippedOrder = state.currentActiveOrder;
-  const activeOrderCost = skippedOrder?.ids ? skippedOrder.ids.reduce((s, id) => s + (ITEM_PRICES[id] || 1), 0) : 10;
-  const isSkippingCritic = Boolean(skippedOrder?.traits?.includes('critic'));
+  const activeOrderCost = state.currentActiveOrder?.ids ? state.currentActiveOrder.ids.reduce((s, id) => s + (ITEM_PRICES[id] || 1), 0) : 10;
+  const isSkippingCritic = Boolean(state.currentActiveOrder?.traits?.includes('critic'));
 
   if (skipOrderClickCount === 0) {
     skipOrderClickCount = 1;
@@ -666,10 +591,9 @@ export function handleSkipOrderClick() {
     skipOrderClickCount = 0;
     clearTimeout(skipOrderTimeout);
     stopIndecisiveDiceLoop();
-    let delta = 0;
     if (isSkippingCritic) {
       playSound(SOUNDS.wrongOrder);
-      delta = -applyCriticSkippedPenalty(activeOrderCost);
+      applyCriticSkippedPenalty(activeOrderCost);
       state.currentActiveOrder = null;
       localStorage.removeItem(getModeKey('current_active_order'));
       if (state.currentGameMode === 'turbo') { state.currentTurboTimeLeft = getTurboBaseDurationSeconds(); triggerRandomOrder(); }
@@ -682,7 +606,6 @@ export function handleSkipOrderClick() {
     } else if (state.currentGameMode === 'turbo') {
       playSound(SOUNDS.wrongOrder);
       const penalty = Math.round(activeOrderCost * Math.max(0.25, 1 - getCharmPenaltyDiscount()) * 100) / 100;
-      delta = -penalty;
       state.playerMoney -= penalty;
       updateMoneyDisplay(penalty, false);
       showToast(`Fined! -$${penalty.toFixed(2)}`, '', 'error');
@@ -699,22 +622,11 @@ export function handleSkipOrderClick() {
       else { state.timeUntilNextOrder = getRandomTimeForSpeed(speed); localStorage.setItem(getModeKey('time_until_next_order'), state.timeUntilNextOrder); }
       updateActionButtonsVisibility();
     }
-
-    if (skippedOrder) {
-      recordOrderHistory({
-        traits: skippedOrder.traits || [],
-        orderedBurger: `${skippedOrder.name} [${formatLayersSummary(skippedOrder.ids || [])}]`,
-        assembledBurger: formatLayersSummary(state.currentBurger),
-        outcome: 'skipped',
-        details: isSkippingCritic ? 'skipped critic order' : 'skipped by player',
-        moneyDelta: delta
-      });
-    }
   }
 }
 
 export function tickOrdersTimer() {
-  if (isSettingsModalOpen() || callHook('isMinigameActive')) return;
+  if (callHook('isMinigameActive')) return;
 
   const currentSpeed = getCurrentSpeed();
   if (currentSpeed === 'no-orders') return;
@@ -725,26 +637,13 @@ export function tickOrdersTimer() {
       state.currentTurboTimeLeft--;
       updateOrderWidgetsText(state.currentActiveOrder.name, formatTime(state.currentTurboTimeLeft));
     } else {
-      const expiredOrder = state.currentActiveOrder;
       state.currentTurboTimeLeft = getTurboBaseDurationSeconds();
       playSound(SOUNDS.wrongOrder);
-      const activeOrderCost = expiredOrder?.ids ? expiredOrder.ids.reduce((s, id) => s + (ITEM_PRICES[id] || 1), 0) : 10;
+      const activeOrderCost = state.currentActiveOrder?.ids ? state.currentActiveOrder.ids.reduce((s, id) => s + (ITEM_PRICES[id] || 1), 0) : 10;
       const penalty = Math.round(activeOrderCost * Math.max(0.25, 1 - getCharmPenaltyDiscount()) * 100) / 100;
       state.playerMoney -= penalty;
       updateMoneyDisplay(penalty, false);
       showToast('You ran out of time!', `-$${penalty.toFixed(2)} penalty`, 'error');
-
-      if (expiredOrder) {
-        recordOrderHistory({
-          traits: expiredOrder.traits || [],
-          orderedBurger: `${expiredOrder.name} [${formatLayersSummary(expiredOrder.ids || [])}]`,
-          assembledBurger: formatLayersSummary(state.currentBurger),
-          outcome: 'expired',
-          details: 'Turbo timer ran out',
-          moneyDelta: -penalty
-        });
-      }
-
       state.currentActiveOrder = null;
       localStorage.removeItem(getModeKey('current_active_order'));
       triggerRandomOrder();
