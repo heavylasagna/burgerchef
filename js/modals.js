@@ -104,10 +104,23 @@ function resetSearchInput(inputId, renderFn = null) {
   }
 }
 
+function syncAllStationClocksToNow() {
+  const now = Date.now();
+  [state.grillSlots, state.boardSlots, state.sinkSlots].forEach(slots => {
+    if (!Array.isArray(slots)) return;
+    slots.forEach(slot => {
+      if (!slot) return;
+      if (typeof slot.lastTickTime === 'number') slot.lastTickTime = now;
+      if (typeof slot.lastUpdateTime === 'number') slot.lastUpdateTime = now;
+    });
+  });
+}
+
 function openSettingsModal() {
   const settingsModal = document.getElementById('settingsModal');
   if (!settingsModal || settingsModal.classList.contains('open')) return;
   disablePutAwayIfActive();
+  syncAllStationClocksToNow();
   state.isGamePaused = true;
   pauseAllActiveSfx();
   updateMinigamesToggleUI();
@@ -121,6 +134,7 @@ function closeSettingsModal() {
   if (!settingsModal) return;
   settingsModal.classList.remove('open');
   document.body.classList.remove('modal-open');
+  syncAllStationClocksToNow();
   state.isGamePaused = false;
   positionMusicToast();
   resumePausedSfx();
