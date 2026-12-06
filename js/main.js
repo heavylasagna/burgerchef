@@ -86,10 +86,9 @@ function describeClickedElement(target) {
     'button, .recipe-tab, .panel-tab-btn, .ingredient-card, .sauce-chip, .grill-slot, .layer-item, .shop-item-card, .inventory-item-card, .quest-card, .recipe-card, .top-order-widget, .wallet-widget, .modal-overlay, input, [role="button"]'
   ) || target;
 
-  const id = el.id ? `#${el.id}` : '';
   const text = (el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 40);
   const title = el.getAttribute('title') || el.getAttribute('aria-label') || '';
-  const label = text || title || id || el.tagName.toLowerCase();
+  const label = text || title || el.tagName.toLowerCase();
 
   if (el.classList.contains('grill-slot')) {
     const idx = Number(el.dataset.index) + 1;
@@ -106,9 +105,9 @@ function describeClickedElement(target) {
     return `Switched tab to "${label}"`;
   }
   if (el.classList.contains('modal-overlay')) {
-    return `Clicked outside modal (${id || 'overlay'})`;
+    return 'Clicked outside modal';
   }
-  return `Clicked "${label}"${id ? ` (${id})` : ''}`;
+  return `Clicked "${label}"`;
 }
 
 function initEveryActionLogger() {
