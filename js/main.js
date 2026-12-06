@@ -1,7 +1,6 @@
 import {
   state,
   registerHook,
-  isSettingsModalOpen,
   enforceActiveToastLimit,
   loadModeData,
   updateMoneyDisplay,
@@ -146,7 +145,8 @@ document.addEventListener('DOMContentLoaded', () => {
     e.currentTarget.classList.toggle('semi-transparent');
   });
 
-  loadMusicTrack(currentTrackIndex, isMusicPlaying, isMusicPlaying && !isSettingsModalOpen(), savedMusicPosition);
+  const isSettingsOpen = () => Boolean(document.getElementById('settingsModal')?.classList.contains('open'));
+  loadMusicTrack(currentTrackIndex, isMusicPlaying, isMusicPlaying && !isSettingsOpen(), savedMusicPosition);
   window.addEventListener('beforeunload', handleBeforeUnloadMusic);
   document.addEventListener('visibilitychange', handleVisibilityMusic);
 
@@ -167,32 +167,10 @@ document.addEventListener('DOMContentLoaded', () => {
   updateAchievementsBadge();
   restoreActiveMinigameIfNeeded();
 
-  setInterval(() => {
-    if (isSettingsModalOpen()) return;
-    updateSinkLogic();
-    if (state.currentScreen === 'sink') renderSink();
-    else updateStationNotificationDots();
-  }, 50);
-
-  setInterval(() => {
-    if (isSettingsModalOpen()) return;
-    updateBoardLogic();
-    if (state.currentScreen === 'board') renderBoard();
-    else updateStationNotificationDots();
-  }, 50);
-
-  setInterval(() => {
-    if (isSettingsModalOpen()) return;
-    updateGrillLogic();
-    if (state.currentScreen === 'grill') renderGrill();
-    else updateStationNotificationDots();
-  }, 50);
-
-  setInterval(() => {
-    if (isSettingsModalOpen()) return;
-    tickOrdersTimer();
-    updateQuestsResetTimer();
-  }, 1000);
+  setInterval(() => { updateSinkLogic(); if (state.currentScreen === 'sink') renderSink(); else updateStationNotificationDots(); }, 50);
+  setInterval(() => { updateBoardLogic(); if (state.currentScreen === 'board') renderBoard(); else updateStationNotificationDots(); }, 50);
+  setInterval(() => { updateGrillLogic(); if (state.currentScreen === 'grill') renderGrill(); else updateStationNotificationDots(); }, 50);
+  setInterval(() => { tickOrdersTimer(); updateQuestsResetTimer(); }, 1000);
 
   window.addEventListener('resize', () => {
     enforceActiveToastLimit();
