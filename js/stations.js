@@ -131,9 +131,9 @@ function buildGrillOilBubblesHtml() {
   let html = '';
   for (let i = 0; i < 8; i++) {
     const leftPct = 8 + i * 12 + (Math.random() * 5 - 2.5);
-    const bottomPx = -3 + Math.round(Math.random() * 7);
+    const bottomPx = 1 + Math.round(Math.random() * 6);
     const size = Math.round(4 + Math.random() * 4);
-    const delay = (Math.random() * 0.5).toFixed(2);
+    const delay = (Math.random() * 0.35).toFixed(2);
     html += `<div class="grill-oil-bubble" style="left: ${Math.max(4, Math.min(90, leftPct))}%; bottom: ${bottomPx}px; width: ${size}px; height: ${size}px; animation-delay: ${delay}s;"></div>`;
   }
   return html;
