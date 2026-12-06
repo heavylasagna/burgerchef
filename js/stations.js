@@ -131,12 +131,13 @@ function buildOilBubblesHtml() {
   let html = '';
   for (let i = 0; i < 8; i++) {
     const leftPct = 8 + i * 12 + (Math.random() * 4 - 2);
-    const bottomPx = Math.round(Math.random() * 6);
-    const size = (3.5 + Math.random() * 2.2).toFixed(1);
-    const dy = -(24 + Math.random() * 22).toFixed(0);
-    const delay = (Math.random() * 0.8).toFixed(2);
-    const dur = (0.95 + Math.random() * 0.45).toFixed(2);
-    html += `<div class="oil-bubble" style="left:${Math.max(4, Math.min(92, leftPct)).toFixed(1)}%; bottom:${bottomPx}px; width:${size}px; height:${size}px; animation-duration:${dur}s; animation-delay:${delay}s; --dy:${dy}px;"></div>`;
+    const bottomPx = Math.round(Math.random() * 4);
+    const size = (3 + Math.random() * 2).toFixed(1);
+    const dy = -(4 + Math.random() * 5).toFixed(1);
+    const jx = ((Math.random() < 0.5 ? -1 : 1) * (1.5 + Math.random() * 2.5)).toFixed(1);
+    const delay = (Math.random() * 0.7).toFixed(2);
+    const dur = (0.65 + Math.random() * 0.45).toFixed(2);
+    html += `<div class="oil-bubble" style="left:${Math.max(4, Math.min(92, leftPct)).toFixed(1)}%; bottom:${bottomPx}px; width:${size}px; height:${size}px; animation-duration:${dur}s; animation-delay:${delay}s; --dy:${dy}px; --jx:${jx}px;"></div>`;
   }
   return html;
 }
@@ -684,17 +685,17 @@ export function updateGrillLogic() {
     const elapsed = (now - slot.startTime) / 1000;
 
     if (instant && slot.state !== 'ready' && slot.state !== 'charred') {
-      slot.state = 'ready'; slot.isFlipped = true; slot.burnStartTime = now; slot.notified = true; slot.justFlipped = true; needsSave = true;
+      slot.state = 'ready'; slot.isFlipped = true; slot.burnStartTime = now; slot.notified = true; needsSave = true;
     } else if (slot.state === 'cooking' && !slot.isFlipped) {
       if (config.needsFlip) {
-        if (elapsed >= halfTime) { slot.state = 'needsFlip'; slot.burnStartTime = now; slot.justFlipped = true; if (!slot.notified) { playSound(SOUNDS.notification); slot.notified = true; } needsSave = true; }
+        if (elapsed >= halfTime) { slot.state = 'needsFlip'; slot.burnStartTime = now; if (!slot.notified) { playSound(SOUNDS.notification); slot.notified = true; } needsSave = true; }
       } else if (elapsed >= cookTotal) {
-        slot.state = 'ready'; slot.burnStartTime = now; slot.justFlipped = true; if (!slot.notified) { playSound(SOUNDS.notification); slot.notified = true; } needsSave = true;
+        slot.state = 'ready'; slot.burnStartTime = now; if (!slot.notified) { playSound(SOUNDS.notification); slot.notified = true; } needsSave = true;
       }
     } else if (slot.state === 'needsFlip' && !noBurn && slot.burnStartTime && (now - slot.burnStartTime) / 1000 >= burnLimit) {
       slot.state = 'charred'; slot.isGlowing = false; slot.justBurned = true; playSound(SOUNDS.burnt); showToast('Burnt!', `${config.name} turned into charcoal!`, 'error'); needsSave = true;
     } else if (slot.isFlipped && slot.state === 'cooking' && (now - slot.flipStartTime) / 1000 >= halfTime) {
-      slot.state = 'ready'; slot.burnStartTime = now; slot.justFlipped = true; if (!slot.notified) { playSound(SOUNDS.notification); slot.notified = true; } needsSave = true;
+      slot.state = 'ready'; slot.burnStartTime = now; if (!slot.notified) { playSound(SOUNDS.notification); slot.notified = true; } needsSave = true;
     } else if (slot.state === 'ready' && !noBurn && slot.burnStartTime && (now - slot.burnStartTime) / 1000 >= burnLimit) {
       slot.state = 'charred'; slot.isGlowing = false; slot.justBurned = true; playSound(SOUNDS.burnt); showToast('Burnt!', `${config.name} turned into charcoal!`, 'error'); needsSave = true;
     }
