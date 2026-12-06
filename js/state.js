@@ -5,6 +5,64 @@ import {
   RAW_ITEM_IMAGES
 } from './config.js';
 
+export const ALL_GAME_MODES = ['casual', 'turbo', 'sandbox'];
+
+function createEmptyStatsObject() {
+  return {
+    ordersSubmitted: 0,
+    ordersCorrect: 0,
+    ordersPartial: 0,
+    ordersWrong: 0,
+    ordersSkipped: 0,
+    moneyEarned: 0,
+    moneySpent: 0,
+    penaltiesCount: 0,
+    penaltiesTotal: 0,
+    bonusesCount: 0,
+    bonusesTotal: 0,
+    burgersAssembled: 0,
+    burgersEaten: 0,
+    burgersSqueezed: 0,
+    burgersReset: 0,
+    itemsCooked: 0,
+    itemsCut: 0,
+    itemsWashed: 0,
+    purchasedItems: {},
+    purchasedUpgrades: {},
+    usedItems: {}
+  };
+}
+
+function sanitizeStatsObject(raw) {
+  const base = createEmptyStatsObject();
+  if (!raw || typeof raw !== 'object') return base;
+
+  const numKeys = [
+    'ordersSubmitted', 'ordersCorrect', 'ordersPartial', 'ordersWrong', 'ordersSkipped',
+    'moneyEarned', 'moneySpent', 'penaltiesCount', 'penaltiesTotal', 'bonusesCount', 'bonusesTotal',
+    'burgersAssembled', 'burgersEaten', 'burgersSqueezed', 'burgersReset',
+    'itemsCooked', 'itemsCut', 'itemsWashed'
+  ];
+  numKeys.forEach(k => {
+    const val = Number(raw[k]);
+    base[k] = Number.isFinite(val) && val >= 0 ? Math.round(val * 100) / 100 : 0;
+  });
+
+  ['purchasedItems', 'purchasedUpgrades', 'usedItems'].forEach(mapKey => {
+    const src = raw[mapKey];
+    if (src && typeof src === 'object') {
+      Object.entries(src).forEach(([itemId, count]) => {
+        const n = Number(count);
+        if (itemId && Number.isFinite(n) && n > 0) {
+          base[mapKey][itemId] = Math.round(n);
+        }
+      });
+    }
+  });
+
+  return base;
+}
+
 export const state = {
   currentGameMode: localStorage.getItem('burger_game_mode') || 'casual',
   minigamesEnabled: localStorage.getItem('burger_minigames_enabled') !== 'false',
@@ -24,6 +82,7 @@ export const state = {
   upgradesLevels: { extra_slots: 0, speed_up: 0, slow_burn: 0, charm: 0 },
   orderLogs: [],
   activityLogs: [],
+  modeStats: createEmptyStatsObject(),
   isEating: false,
   isSqueezed: false,
   isAddingInProgress: false,
@@ -62,6 +121,161 @@ export function saveLogsState() {
     localStorage.setItem(getModeKey('burger_order_logs'), JSON.stringify((state.orderLogs || []).slice(0, MAX_LOG_ENTRIES)));
     localStorage.setItem(getModeKey('burger_activity_logs'), JSON.stringify((state.activityLogs || []).slice(0, MAX_LOG_ENTRIES)));
   } catch (e) {}
+}
+
+export function saveStatsState() {
+  try {
+    localStorage.setItem(getModeKey('burger_mode_stats'), JSON.stringify(sanitizeStatsObject(state.modeStats)));
+  } catch (e) {}
+}
+
+export function getStatsForMode(mode = state.currentGameMode) {
+  if (mode === state.currentGameMode) {
+    return sanitizeStatsObject(state.modeStats);
+  }
+  try {
+    const raw = JSON.parse(localStorage.getItem(`burger_mode_stats_${mode}`));
+    return sanitizeStatsObject(raw);
+  } catch (e) {
+    return createEmptyStatsObject();
+  }
+}
+
+export function getAggregatedAllModesStats() {
+  const total = createEmptyStatsObject();
+  ALL_GAME_MODES.forEach(mode => {
+    const s = getStatsForMode(mode);
+    const numKeys = [
+      'ordersSubmitted', 'ordersCorrect', 'ordersPartial', 'ordersWrong', 'ordersSkipped',
+      'moneyEarned', 'moneySpent', 'penaltiesCount', 'penaltiesTotal', 'bonusesCount', 'bonusesTotal',
+      'burgersAssembled', 'burgersEaten', 'burgersSqueezed', 'burgersReset',
+      'itemsCooked', 'itemsCut', 'itemsWashed'
+    ];
+    numKeys.forEach(k => {
+      total[k] = Math.round((total[k] + (s[k] || 0)) * 100) / 100;
+    });
+    ['purchasedItems', 'purchasedUpgrades', 'usedItems'].forEach(mapKey => {
+      Object.entries(s[mapKey] || {}).forEach(([itemId, count]) => {
+        total[mapKey][itemId] = (total[mapKey][itemId] || 0) + (Number(count) || 0);
+      });
+    });
+  });
+  return total;
+}
+
+export function recordStatEvent(type, payload = {}) {
+  if (!state.modeStats) state.modeStats = createEmptyStatsObject();
+  const s = state.modeStats;
+
+  switch (type) {
+    case 'order_result': {
+      s.ordersSubmitted = (s.ordersSubmitted || 0) + 1;
+      if (payload.outcome === 'correct') s.ordersCorrect = (s.ordersCorrect || 0) + 1;
+      else if (payload.outcome === 'partial') s.ordersPartial = (s.ordersPartial || 0) + 1;
+      else if (payload.outcome === 'wrong') s.ordersWrong = (s.ordersWrong || 0) + 1;
+      break;
+    }
+    case 'order_skipped': {
+      s.ordersSkipped = (s.ordersSkipped || 0) + 1;
+      break;
+    }
+    case 'money_earned': {
+      const amt = Math.max(0, Number(payload.amount) || 0);
+      s.moneyEarned = Math.round(((s.moneyEarned || 0) + amt) * 100) / 100;
+      break;
+    }
+    case 'money_spent': {
+      const amt = Math.max(0, Number(payload.amount) || 0);
+      s.moneySpent = Math.round(((s.moneySpent || 0) + amt) * 100) / 100;
+      break;
+    }
+    case 'penalty': {
+      const amt = Math.max(0, Number(payload.amount) || 0);
+      s.penaltiesCount = (s.penaltiesCount || 0) + 1;
+      s.penaltiesTotal = Math.round(((s.penaltiesTotal || 0) + amt) * 100) / 100;
+      break;
+    }
+    case 'bonus': {
+      const amt = Math.max(0, Number(payload.amount) || 0);
+      if (amt > 0) {
+        s.bonusesCount = (s.bonusesCount || 0) + 1;
+        s.bonusesTotal = Math.round(((s.bonusesTotal || 0) + amt) * 100) / 100;
+      }
+      break;
+    }
+    case 'item_purchased': {
+      const id = payload.itemId;
+      const qty = Math.max(1, parseInt(payload.qty, 10) || 1);
+      if (id) {
+        s.purchasedItems[id] = (s.purchasedItems[id] || 0) + qty;
+      }
+      break;
+    }
+    case 'upgrade_purchased': {
+      const id = payload.upgradeId;
+      const qty = Math.max(1, parseInt(payload.qty, 10) || 1);
+      if (id) {
+        s.purchasedUpgrades[id] = (s.purchasedUpgrades[id] || 0) + qty;
+      }
+      break;
+    }
+    case 'item_used': {
+      const id = payload.itemId;
+      const qty = Math.max(1, parseInt(payload.qty, 10) || 1);
+      if (id) {
+        s.usedItems[id] = (s.usedItems[id] || 0) + qty;
+      }
+      break;
+    }
+    case 'burger_assembled': {
+      s.burgersAssembled = (s.burgersAssembled || 0) + 1;
+      break;
+    }
+    case 'burger_eaten': {
+      s.burgersEaten = (s.burgersEaten || 0) + 1;
+      break;
+    }
+    case 'burger_squeezed': {
+      s.burgersSqueezed = (s.burgersSqueezed || 0) + 1;
+      break;
+    }
+    case 'burger_reset': {
+      s.burgersReset = (s.burgersReset || 0) + 1;
+      break;
+    }
+    case 'station_cooked': {
+      s.itemsCooked = (s.itemsCooked || 0) + 1;
+      break;
+    }
+    case 'station_cut': {
+      s.itemsCut = (s.itemsCut || 0) + 1;
+      break;
+    }
+    case 'station_washed': {
+      s.itemsWashed = (s.itemsWashed || 0) + 1;
+      break;
+    }
+    default:
+      break;
+  }
+
+  saveStatsState();
+  callHook('onStatsUpdated');
+}
+
+export function clearModeStats(mode = state.currentGameMode) {
+  const empty = createEmptyStatsObject();
+  if (mode === state.currentGameMode) {
+    state.modeStats = empty;
+  }
+  localStorage.setItem(`burger_mode_stats_${mode}`, JSON.stringify(empty));
+  callHook('onStatsUpdated');
+}
+
+export function clearAllModesStats() {
+  ALL_GAME_MODES.forEach(mode => {
+    clearModeStats(mode);
+  });
 }
 
 function createOrderLogEntry(payload = {}) {
@@ -125,6 +339,12 @@ export function clearLogTab(tab) {
     state.orderLogs = [];
   } else if (tab === 'activity') {
     state.activityLogs = [];
+  } else if (tab === 'current_stats') {
+    clearModeStats(state.currentGameMode);
+    return;
+  } else if (tab === 'all_stats') {
+    clearAllModesStats();
+    return;
   }
   saveLogsState();
   callHook('onLogsUpdated', tab);
@@ -309,8 +529,15 @@ export function loadModeData() {
     state.activityLogs = [];
   }
 
+  try {
+    state.modeStats = sanitizeStatsObject(JSON.parse(localStorage.getItem(getModeKey('burger_mode_stats'))));
+  } catch (e) {
+    state.modeStats = createEmptyStatsObject();
+  }
+
   syncStationSlotArraysToTargetCount();
   callHook('onLogsUpdated', 'all');
+  callHook('onStatsUpdated');
 }
 
 export function saveLastOrderName(orderName) {
@@ -565,29 +792,36 @@ export function consumeAssemblyIngredient(itemId) {
     const cookedGlow = state.glowingStock[itemId] ?? 0;
     if (cookedGlow > 0) {
       const c = consumeStockUnitWithPriority(itemId);
+      recordStatEvent('item_used', { itemId, qty: 1 });
       return { isRaw: false, rawId: rawId || null, isDirty: c.isDirty, isGlowing: c.isGlowing, stockKey: itemId };
     }
     if (rawId && (state.glowingStock[rawId] ?? 0) > 0) {
       const c = consumeStockUnitWithPriority(rawId);
+      recordStatEvent('item_used', { itemId: rawId, qty: 1 });
       return { isRaw: true, rawId, isDirty: c.isDirty, isGlowing: c.isGlowing, stockKey: rawId };
     }
     if ((state.dirtyStock[itemId] ?? 0) > 0) {
       const c = consumeStockUnitWithPriority(itemId);
+      recordStatEvent('item_used', { itemId, qty: 1 });
       return { isRaw: false, rawId: rawId || null, isDirty: c.isDirty, isGlowing: c.isGlowing, stockKey: itemId };
     }
     if (rawId && (state.dirtyStock[rawId] ?? 0) > 0) {
       const c = consumeStockUnitWithPriority(rawId);
+      recordStatEvent('item_used', { itemId: rawId, qty: 1 });
       return { isRaw: true, rawId, isDirty: c.isDirty, isGlowing: c.isGlowing, stockKey: rawId };
     }
+    recordStatEvent('item_used', { itemId, qty: 1 });
     return { isRaw: false, rawId: rawId || null, isDirty: false, isGlowing: false, stockKey: itemId };
   }
 
   if (cookedCount > 0) {
     const c = consumeStockUnitWithPriority(itemId);
+    recordStatEvent('item_used', { itemId, qty: 1 });
     return { isRaw: false, rawId: rawId || null, isDirty: c.isDirty, isGlowing: c.isGlowing, stockKey: itemId };
   }
   if (rawId && rawCount > 0) {
     const c = consumeStockUnitWithPriority(rawId);
+    recordStatEvent('item_used', { itemId: rawId, qty: 1 });
     return { isRaw: true, rawId, isDirty: c.isDirty, isGlowing: c.isGlowing, stockKey: rawId };
   }
   return null;
@@ -600,7 +834,9 @@ export function returnBurgerLayerToStock(layer) {
 }
 
 export function consumePreparedItemPreferClean(stockId) {
-  return consumeStockUnitWithPriority(stockId);
+  const res = consumeStockUnitWithPriority(stockId);
+  if (res) recordStatEvent('item_used', { itemId: stockId, qty: 1 });
+  return res;
 }
 
 export function enforceActiveToastLimit(container) {
