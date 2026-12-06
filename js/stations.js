@@ -111,9 +111,17 @@ function returnStockItemWithFlags(stockId, isDirty, isGlowing, qty = 1) {
 
 export function applyStationMobileResponsiveLayout() {
   const isMobile = window.innerWidth <= 900;
-  ['grillCookingArea', 'boardCookingArea', 'sinkCookingArea'].forEach(id => {
+  const stationConfigs = [
+    { id: 'grillCookingArea', slots: state.grillSlots },
+    { id: 'boardCookingArea', slots: state.boardSlots },
+    { id: 'sinkCookingArea', slots: state.sinkSlots }
+  ];
+
+  stationConfigs.forEach(({ id, slots }) => {
     const area = document.getElementById(id);
     if (!area) return;
+    const slotCount = Array.isArray(slots) ? slots.length : (area.children.length || 3);
+
     if (isMobile) {
       Object.assign(area.style, {
         width: '100%', maxWidth: '100%', minWidth: '240px', boxSizing: 'border-box',
@@ -122,7 +130,49 @@ export function applyStationMobileResponsiveLayout() {
         padding: '64px 52px 14px 52px'
       });
       area.querySelectorAll('.grill-slot').forEach(slot => {
-        slot.style.minWidth = '0'; slot.style.width = '100%'; slot.style.boxSizing = 'border-box';
+        slot.style.gridColumn = '';
+        slot.style.gridRow = '';
+        slot.style.minWidth = '0';
+        slot.style.width = '100%';
+        slot.style.boxSizing = 'border-box';
+      });
+    } else if (slotCount >= 4) {
+      const topCount = slotCount === 4 ? 2 : 3;
+      const bottomCount = slotCount - topCount;
+      Object.assign(area.style, {
+        width: '', maxWidth: '', minWidth: '', boxSizing: '',
+        display: 'grid',
+        gridAutoFlow: 'row',
+        gridTemplateRows: 'repeat(2, auto)',
+        gridTemplateColumns: `repeat(${topCount * 2}, minmax(130px, 175px))`,
+        gridAutoColumns: '',
+        gap: '18px 20px',
+        alignContent: 'center',
+        justifyContent: 'center',
+        justifyItems: 'center',
+        padding: '28px 24px'
+      });
+
+      const slotEls = Array.from(area.querySelectorAll('.grill-slot'));
+      slotEls.forEach((slot, idx) => {
+        slot.style.minWidth = '';
+        slot.style.width = '';
+        slot.style.boxSizing = '';
+        if (idx < topCount) {
+          slot.style.gridRow = '1';
+          const startCol = idx * 2 + 1;
+          slot.style.gridColumn = `${startCol} / span 2`;
+        } else {
+          slot.style.gridRow = '2';
+          const bottomIdx = idx - topCount;
+          if (topCount === 3 && bottomCount === 2) {
+            const startCol = bottomIdx === 0 ? 2 : 4;
+            slot.style.gridColumn = `${startCol} / span 2`;
+          } else {
+            const startCol = bottomIdx * 2 + 1;
+            slot.style.gridColumn = `${startCol} / span 2`;
+          }
+        }
       });
     } else {
       Object.assign(area.style, {
@@ -131,7 +181,11 @@ export function applyStationMobileResponsiveLayout() {
         gridAutoColumns: '', gap: '', padding: ''
       });
       area.querySelectorAll('.grill-slot').forEach(slot => {
-        slot.style.minWidth = ''; slot.style.width = ''; slot.style.boxSizing = '';
+        slot.style.gridColumn = '';
+        slot.style.gridRow = '';
+        slot.style.minWidth = '';
+        slot.style.width = '';
+        slot.style.boxSizing = '';
       });
     }
   });
@@ -603,6 +657,22 @@ export function updateGrillLogic() {
     }
   });
   if (needsSave) saveGrillState();
+
+  if (state.currentScreen === 'grill') {
+    state.grillSlots.forEach((slot, index) => {
+      if (!slot || slot.state === 'charred') return;
+      const container = document.getElementById(`splash-container-${index}`);
+      if (!container) return;
+      if (Math.random() < 0.25) {
+        const splash = document.createElement('div');
+        splash.className = 'oil-splash';
+        splash.style.left = `${15 + Math.random() * 70}%`;
+        splash.style.setProperty('--dy', `${-(10 + Math.random() * 14)}px`);
+        container.appendChild(splash);
+        setTimeout(() => splash.remove(), 500);
+      }
+    });
+  }
 }
 
 function getSlotProgress(slot) {
@@ -700,6 +770,16 @@ export function renderGrill() {
       : `<div class="grill-progress-container" style="visibility:hidden;"></div>`;
 
     slotEl.innerHTML = `${extraHtml}<div class="grill-item-wrapper"><img src="${imgsrc}" class="grill-item ${stateFilterClass} ${glowClass}"><div class="oil-splash-container" id="splash-container-${index}"></div></div>${progressBarHtml}`;
+    if (slotData.justFlipped) {
+      const imgEl = slotEl.querySelector('.grill-item');
+      if (imgEl) {
+        imgEl.classList.remove('grill-flip-anim');
+        void imgEl.offsetWidth;
+        imgEl.classList.add('grill-flip-anim');
+        setTimeout(() => imgEl.classList.remove('grill-flip-anim'), 500);
+      }
+      slotData.justFlipped = false;
+    }
   });
 
   if (!isPausedForSettings() && !callHook('isMinigameActive')) manageSizzlingAudio(hasActiveCooking);
@@ -756,7 +836,7 @@ function handleGrillSlotClick(index) {
     return;
   }
   if (slot.state === 'needsFlip' && config.needsFlip && !slot.isFlipped) {
-    slot.isFlipped = true; slot.state = 'cooking'; slot.flipStartTime = Date.now(); slot.burnStartTime = null; slot.notified = false;
+    slot.isFlipped = true; slot.state = 'cooking'; slot.flipStartTime = Date.now(); slot.burnStartTime = null; slot.notified = false; slot.justFlipped = true;
     playSound(SOUNDS.buttons);
     saveGrillState();
     renderGrill();
