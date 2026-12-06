@@ -1,6 +1,7 @@
 import {
   ITEM_IMAGES,
   ITEM_PRICES,
+  ITEM_NAMES,
   INGREDIENTS,
   SAUCES,
   SHOP_ITEMS,
@@ -48,11 +49,6 @@ import {
   loadCriticModifierState,
   updateCriticModifierBadge
 } from './orders.js';
-
-const ITEM_NAMES = {};
-INGREDIENTS.forEach(i => { ITEM_NAMES[i.id] = i.name; });
-SAUCES.forEach(s => { ITEM_NAMES[s.id] = s.name; });
-SHOP_ITEMS.forEach(s => { if (!ITEM_NAMES[s.id]) ITEM_NAMES[s.id] = s.name; });
 
 const SHOP_CATEGORIES = [
   { id: 'all', name: 'All', items: SHOP_ITEMS.map(i => i.id) },
@@ -659,6 +655,7 @@ window.buySingleShopItem = function (id) {
   }
   state.ingredientStock[id] = (state.ingredientStock[id] ?? 0) + qty;
   recordStatEvent('item_purchased', { itemId: id, qty });
+  trackQuestProgress('buy_items', qty);
   saveStock();
   delete shopQuantities[id];
 
@@ -670,12 +667,14 @@ window.buySingleShopItem = function (id) {
 
 window.buyAllSelectedShopItems = function () {
   let totalCost = 0;
+  let totalQty = 0;
   const purchases = [];
   Object.entries(shopQuantities).forEach(([id, qty]) => {
     const q = parseInt(qty, 10) || 0;
     const price = ITEM_PRICES[id];
     if (q > 0 && price) {
       totalCost += q * price;
+      totalQty += q;
       purchases.push({ id, qty: q, cost: q * price });
     }
   });
@@ -696,6 +695,7 @@ window.buyAllSelectedShopItems = function () {
     state.ingredientStock[p.id] = (state.ingredientStock[p.id] ?? 0) + p.qty;
     recordStatEvent('item_purchased', { itemId: p.id, qty: p.qty });
   });
+  if (totalQty > 0) trackQuestProgress('buy_items', totalQty);
   saveStock();
   shopQuantities = {};
 
