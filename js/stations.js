@@ -132,12 +132,10 @@ function buildOilBubblesHtml() {
   for (let i = 0; i < 8; i++) {
     const leftPct = 8 + i * 12 + (Math.random() * 4 - 2);
     const bottomPx = Math.round(Math.random() * 4);
-    const size = (3 + Math.random() * 2).toFixed(1);
-    const dy = -(4 + Math.random() * 5).toFixed(1);
-    const jx = ((Math.random() < 0.5 ? -1 : 1) * (1.5 + Math.random() * 2.5)).toFixed(1);
+    const size = (3.5 + Math.random() * 2).toFixed(1);
+    const dy = -(12 + Math.random() * 8).toFixed(0);
     const delay = (Math.random() * 0.7).toFixed(2);
-    const dur = (0.65 + Math.random() * 0.45).toFixed(2);
-    html += `<div class="oil-bubble" style="left:${Math.max(4, Math.min(92, leftPct)).toFixed(1)}%; bottom:${bottomPx}px; width:${size}px; height:${size}px; animation-duration:${dur}s; animation-delay:${delay}s; --dy:${dy}px; --jx:${jx}px;"></div>`;
+    html += `<div class="oil-bubble" style="left: ${Math.max(4, Math.min(92, leftPct))}%; bottom: ${bottomPx}px; width: ${size}px; height: ${size}px; animation-delay: ${delay}s; --dy: ${dy}px;"></div>`;
   }
   return html;
 }
@@ -794,6 +792,7 @@ export function renderGrill() {
     const isBurningBar = isBurnPhase && !hideBurnBarOnMaxSlowBurn;
     const stateFilterClass = slotData.state === 'charred' ? 'charred' : (slotData.isDirty ? 'unwashed-filter' : '');
     const glowClass = (slotData.state !== 'charred' && slotData.isGlowing) ? 'orange-glow-item' : '';
+    const sizzleWorkClass = slotData.state !== 'charred' && !isPausedForSettings() ? 'grill-sizzle-work-anim' : '';
     const progressBarHtml = showProgressBar
       ? `<div class="grill-progress-container"><div class="grill-progress-bar ${isBurningBar ? 'burning' : ''}" style="width: ${progressPercent}%"></div></div>`
       : `<div class="grill-progress-container" style="visibility:hidden;"></div>`;
@@ -805,7 +804,7 @@ export function renderGrill() {
     const structureSig = `${slotData.rawId}|${slotData.state}|${Boolean(slotData.isFlipped)}|${Boolean(slotData.isDirty)}|${Boolean(slotData.isGlowing)}|${showProgressBar}|${isBurningBar}|${Boolean(oilBubblesHtml)}`;
 
     if (slotEl.dataset.renderSig !== structureSig) {
-      slotEl.innerHTML = `${extraHtml}<div class="grill-item-wrapper"><img src="${imgsrc}" class="grill-item ${stateFilterClass} ${glowClass}"></div>${oilBubblesHtml}${progressBarHtml}`;
+      slotEl.innerHTML = `${extraHtml}<div class="grill-item-wrapper"><img src="${imgsrc}" class="grill-item ${stateFilterClass} ${glowClass} ${sizzleWorkClass}">${oilBubblesHtml}</div>${progressBarHtml}`;
       slotEl.dataset.renderSig = structureSig;
     } else {
       const barEl = slotEl.querySelector('.grill-progress-bar');
