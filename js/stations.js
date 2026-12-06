@@ -127,14 +127,14 @@ function resolveGrillCharredSprite(config, rawId) {
   return config?.rawImage || '';
 }
 
-function buildGrillHeatWispsHtml() {
+function buildGrillOilBubblesHtml() {
   let html = '';
-  for (let i = 0; i < 6; i++) {
-    const leftPct = 12 + i * 15 + (Math.random() * 4 - 2);
-    const bottomPx = Math.round(Math.random() * 4);
-    const dy = -(13 + Math.random() * 6).toFixed(0);
-    const delay = (Math.random() * 0.8).toFixed(2);
-    html += `<div class="grill-heat-wisp" style="left: ${Math.max(6, Math.min(90, leftPct))}%; bottom: ${bottomPx}px; animation-delay: ${delay}s; --dy: ${dy}px;"></div>`;
+  for (let i = 0; i < 8; i++) {
+    const leftPct = 8 + i * 12 + (Math.random() * 5 - 2.5);
+    const bottomPx = -3 + Math.round(Math.random() * 7);
+    const size = Math.round(4 + Math.random() * 4);
+    const delay = (Math.random() * 0.5).toFixed(2);
+    html += `<div class="grill-oil-bubble" style="left: ${Math.max(4, Math.min(90, leftPct))}%; bottom: ${bottomPx}px; width: ${size}px; height: ${size}px; animation-delay: ${delay}s;"></div>`;
   }
   return html;
 }
@@ -821,14 +821,14 @@ export function renderGrill() {
       ? `<div class="grill-progress-container"><div class="grill-progress-bar ${isBurningBar ? 'burning' : ''}" style="width: ${progressPercent}%"></div></div>`
       : `<div class="grill-progress-container" style="visibility:hidden;"></div>`;
 
-    const heatWispsHtml = slotData.state !== 'charred' && !isPausedForSettings()
-      ? `<div class="grill-heat-wisp-container">${buildGrillHeatWispsHtml()}</div>`
+    const oilBubblesHtml = slotData.state !== 'charred' && !isPausedForSettings()
+      ? `<div class="grill-oil-bubble-container">${buildGrillOilBubblesHtml()}</div>`
       : '';
 
-    const structureSig = `${slotData.rawId}|${slotData.state}|${Boolean(slotData.isFlipped)}|${Boolean(slotData.isDirty)}|${Boolean(slotData.isGlowing)}|${showProgressBar}|${isBurningBar}|${Boolean(heatWispsHtml)}|${sizzleWorkClass}`;
+    const structureSig = `${slotData.rawId}|${slotData.state}|${Boolean(slotData.isFlipped)}|${Boolean(slotData.isDirty)}|${Boolean(slotData.isGlowing)}|${showProgressBar}|${isBurningBar}|${Boolean(oilBubblesHtml)}|${sizzleWorkClass}`;
 
     if (slotEl.dataset.renderSig !== structureSig) {
-      slotEl.innerHTML = `${extraHtml}<div class="grill-item-wrapper"><img src="${imgsrc}" class="grill-item ${stateFilterClass} ${glowClass} ${sizzleWorkClass}">${heatWispsHtml}</div>${progressBarHtml}`;
+      slotEl.innerHTML = `${extraHtml}<div class="grill-item-wrapper"><img src="${imgsrc}" class="grill-item ${stateFilterClass} ${glowClass} ${sizzleWorkClass}">${oilBubblesHtml}</div>${progressBarHtml}`;
       slotEl.dataset.renderSig = structureSig;
     } else {
       const barEl = slotEl.querySelector('.grill-progress-bar');
