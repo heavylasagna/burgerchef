@@ -384,7 +384,7 @@ export function renderIngredientsMenu() {
 
   const existingTabs = menu.parentElement.querySelector('.panel-category-tabs');
   if (existingTabs) existingTabs.remove();
-  menu.parentElement.insertBefore(getCategoryTabsHtml('setAssemblyCategory', selectedAssemblyCategory), menu);
+  menu.insertAdjacentHTML('beforebegin', getCategoryTabsHtml('setAssemblyCategory', selectedAssemblyCategory));
 
   menu.innerHTML = '';
   const filteredItems = INGREDIENTS.filter(item => matchesCategory(item.id, selectedAssemblyCategory));
