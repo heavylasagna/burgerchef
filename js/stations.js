@@ -21,7 +21,8 @@ import {
   saveSinkState,
   consumeBoardProducePreferClean,
   consumePreparedItemPreferClean,
-  showToast
+  showToast,
+  recordStatEvent
 } from './state.js';
 import { SOUNDS, playSound } from './audio.js';
 
@@ -329,6 +330,7 @@ function collectSinkReadySlot(index) {
     saveGlowingStock();
   }
 
+  recordStatEvent('station_washed');
   playSound(SOUNDS.buttons);
   state.sinkSlots[index] = null;
   saveSinkState();
@@ -555,6 +557,7 @@ function collectBoardReadySlot(index) {
     saveGlowingStock();
   }
 
+  recordStatEvent('station_cut');
   playSound(SOUNDS.buttons);
   callHook('trackQuestProgress', 'slice_items', 1);
   state.boardSlots[index] = null;
@@ -870,6 +873,7 @@ function collectGrillReadySlot(index) {
     state.glowingStock[config.cookedId] = (state.glowingStock[config.cookedId] ?? 0) + 1;
     saveGlowingStock();
   }
+  recordStatEvent('station_cooked');
   playSound(SOUNDS.buttons);
   callHook('trackQuestProgress', 'cook_patties', 1);
   state.grillSlots[index] = null;
