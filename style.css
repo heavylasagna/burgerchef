@@ -564,11 +564,20 @@ body.ui-hidden .top-order-widget {
   max-width: 90vw;
   align-items: center;
   pointer-events: none;
+  transition: top 0.2s ease;
+}
+
+body.turbo-mode .toast-container {
+  top: 84px;
 }
 
 @media (max-width: 900px) {
   .toast-container {
     top: 66px;
+  }
+
+  body.turbo-mode .toast-container {
+    top: 88px;
   }
 }
 .toast-message {
@@ -803,6 +812,12 @@ body.ui-hidden .top-order-widget {
   background: rgba(211, 47, 47, 0.15);
   border-color: #d32f2f;
   color: #d32f2f;
+}
+
+.danger-zone-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .screen-btn-wrapper {
