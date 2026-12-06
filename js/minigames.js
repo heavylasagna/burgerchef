@@ -7,6 +7,7 @@ import {
   state,
   registerHook,
   callHook,
+  isPausedForSettings,
   getModeKey,
   saveGrillState,
   saveBoardState,
@@ -378,7 +379,7 @@ function buildGrillMinigameUI(overlay, mg) {
     if (e) {
       e.stopPropagation();
     }
-    if (!activeMinigame || activeMinigame.status !== 'playing') return;
+    if (isPausedForSettings() || !activeMinigame || activeMinigame.status !== 'playing') return;
 
     const hit = activeMinigame.cursorPos >= activeMinigame.greenStart && activeMinigame.cursorPos <= activeMinigame.greenEnd;
     if (!hit) {
@@ -433,6 +434,11 @@ function buildGrillMinigameUI(overlay, mg) {
   let lastTs = performance.now();
   const loop = (nowTs) => {
     if (!activeMinigame || activeMinigame.status !== 'playing') return;
+    if (isPausedForSettings()) {
+      lastTs = nowTs;
+      rafId = requestAnimationFrame(loop);
+      return;
+    }
     const dt = Math.min(0.1, (nowTs - lastTs) / 1000);
     lastTs = nowTs;
 
@@ -486,7 +492,7 @@ function buildBoardMinigameUI(overlay, mg) {
     if (e) {
       e.stopPropagation();
     }
-    if (!activeMinigame || activeMinigame.status !== 'playing') return;
+    if (isPausedForSettings() || !activeMinigame || activeMinigame.status !== 'playing') return;
 
     activeMinigame.clicks = Math.min(activeMinigame.targetClicks, activeMinigame.clicks + 1);
     playSound(SOUNDS.chop);
@@ -521,6 +527,10 @@ function buildBoardMinigameUI(overlay, mg) {
 
   const loop = () => {
     if (!activeMinigame || activeMinigame.status !== 'playing') return;
+    if (isPausedForSettings()) {
+      rafId = requestAnimationFrame(loop);
+      return;
+    }
     const elapsed = Date.now() - activeMinigame.startedAt;
     const remainingMs = Math.max(0, activeMinigame.durationMs - elapsed);
     const timerEl = document.getElementById('mgBoardTimer');
@@ -592,7 +602,7 @@ function buildSinkMinigameUI(overlay, mg) {
   updateProgressUI();
 
   const scrubAtClientPos = (clientX, clientY) => {
-    if (!activeMinigame || activeMinigame.status !== 'playing' || !sinkArea || !spotsLayer) return;
+    if (isPausedForSettings() || !activeMinigame || activeMinigame.status !== 'playing' || !sinkArea || !spotsLayer) return;
     const areaRect = sinkArea.getBoundingClientRect();
     const relX = Math.max(0, Math.min(areaRect.width, clientX - areaRect.left));
     const relY = Math.max(0, Math.min(areaRect.height, clientY - areaRect.top));
@@ -672,6 +682,10 @@ function buildSinkMinigameUI(overlay, mg) {
 
   const loop = () => {
     if (!activeMinigame || activeMinigame.status !== 'playing') return;
+    if (isPausedForSettings()) {
+      rafId = requestAnimationFrame(loop);
+      return;
+    }
     const elapsed = Date.now() - activeMinigame.startedAt;
     const remainingMs = Math.max(0, activeMinigame.durationMs - elapsed);
     const timerEl = document.getElementById('mgSinkTimer');
