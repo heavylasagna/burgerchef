@@ -1,11 +1,11 @@
 import {
   state,
+  isGamePaused,
   registerHook,
   enforceActiveToastLimit,
   loadModeData,
   updateMoneyDisplay,
-  showToast,
-  isGamePaused
+  showToast
 } from './state.js';
 import {
   SOUNDS,
