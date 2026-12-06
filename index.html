@@ -202,7 +202,7 @@
 
         <div class="settings-group" id="activityLogSettingsGroup">
           <label>Logs</label>
-          <button type="button" class="btn-action" id="openActivityLogBtn" style="width: 100%; font-size: 0.8rem;">Open activity log</button>
+          <button type="button" class="btn-action" id="openActivityLogBtn" style="width: 100%; font-size: 0.8rem;">Open activity logs</button>
         </div>
 
         <div id="tutorialFinalSection" style="display: flex; flex-direction: column; gap: 6px;">
@@ -225,17 +225,15 @@
   <div class="modal-overlay" id="activityLogModal">
     <div class="modal-content wide">
       <div class="modal-header">
-        <h3>Activity log</h3>
-        <div class="activity-log-header-actions">
-          <button type="button" class="btn-outline-danger activity-log-clear-btn" id="clearActivityLogBtn">Clear</button>
+        <h3>Activity Log</h3>
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <button type="button" class="btn-outline-danger" id="clearActivityLogBtn" style="width: auto; padding: 5px 10px; font-size: 0.75rem;">Clear</button>
           <button type="button" class="close-modal" id="closeActivityLogModal">✕</button>
         </div>
       </div>
       <div class="recipe-tabs" id="activityLogTabs">
         <div class="recipe-tab active" data-log-tab="orders" id="logTabOrders">Orders</div>
-        <div class="recipe-tab" data-log-tab="activity" id="logTabActivity">Other actions</div>
-        <div class="recipe-tab" data-log-tab="current_stats" id="logTabCurrentStats">Current stats</div>
-        <div class="recipe-tab" data-log-tab="all_stats" id="logTabAllStats">All stats</div>
+        <div class="recipe-tab" data-log-tab="activity" id="logTabActivity">Activity &amp; Toasts</div>
       </div>
       <div class="modal-body" id="activityLogBody"></div>
     </div>
