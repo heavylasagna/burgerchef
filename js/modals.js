@@ -1,33 +1,27 @@
 import {
-  ITEM_NAMES,
   ITEM_IMAGES,
   ITEM_PRICES,
-  SAUCE_IDS,
+  INGREDIENTS,
+  SAUCES,
+  SHOP_ITEMS,
   UPGRADES_CONFIG,
-  SHOP_CATEGORIES,
   REGULAR_RECIPES,
-  ALL_ACHIEVEMENTS,
-  DAILY_QUEST_TEMPLATES
+  SECRET_ACHIEVEMENTS,
+  SIMPLE_QUESTS_POOL
 } from './config.js';
 import {
   state,
   registerHook,
   callHook,
   getModeKey,
-  getDefaultUpgradesLevels,
-  sanitizeUpgradesLevels,
   saveUpgradesState,
   getUpgradeLevel,
-  getTargetSlotCount,
   syncStationSlotArraysToTargetCount,
   getTurboBaseDurationSeconds,
   loadModeData,
   getCurrentSpeed,
   getQuestRewardMultiplier,
   saveStock,
-  saveDirtyStock,
-  saveGlowingStock,
-  saveBurgerState,
   saveGrillState,
   saveBoardState,
   saveSinkState,
@@ -43,7 +37,6 @@ import {
   renderIngredientsMenu,
   updateBurgerDisplay,
   updateActionButtonsVisibility,
-  updateStationNotificationDots,
   setPutAwayMode
 } from './assembly.js';
 import {
@@ -53,11 +46,32 @@ import {
   startIndecisiveDiceLoop,
   stopIndecisiveDiceLoop,
   loadCriticModifierState,
-  saveCriticModifierState,
-  rollCriticCooldownOrders,
-  saveCriticCooldownState,
   updateCriticModifierBadge
 } from './orders.js';
+
+const ITEM_NAMES = {};
+INGREDIENTS.forEach(i => { ITEM_NAMES[i.id] = i.name; });
+SAUCES.forEach(s => { ITEM_NAMES[s.id] = s.name; });
+SHOP_ITEMS.forEach(s => { if (!ITEM_NAMES[s.id]) ITEM_NAMES[s.id] = s.name; });
+
+const SHOP_CATEGORIES = [
+  { id: 'all', name: 'All', items: SHOP_ITEMS.map(i => i.id) },
+  { id: 'bread', name: 'Bread', items: SHOP_ITEMS.filter(i => i.category === 'bread').map(i => i.id) },
+  { id: 'patty', name: 'Patty', items: SHOP_ITEMS.filter(i => i.category === 'patty').map(i => i.id) },
+  { id: 'vegetables', name: 'Vegetables', items: SHOP_ITEMS.filter(i => i.category === 'vegetables').map(i => i.id) },
+  { id: 'protein', name: 'Protein', items: SHOP_ITEMS.filter(i => i.category === 'protein').map(i => i.id) },
+  { id: 'sauce', name: 'Sauce', items: SHOP_ITEMS.filter(i => i.category === 'sauce').map(i => i.id) }
+];
+
+const ALL_ACHIEVEMENTS = SECRET_ACHIEVEMENTS.map(a => ({
+  ...a,
+  name: a.title || a.name || a.id
+}));
+
+const DAILY_QUEST_TEMPLATES = SIMPLE_QUESTS_POOL.map(q => ({
+  ...q,
+  baseReward: q.reward
+}));
 
 let selectedShopTab = 'all';
 let selectedInventoryTab = 'all';
@@ -71,96 +85,21 @@ let tutorialStep = 0;
 export function getTutorialSteps() {
   const isMobile = window.innerWidth <= 900;
   return [
-    {
-      title: "Welcome! 🍔",
-      text: "This is Burger Maker. Here you can create burgers, prepare ingredients, and serve customers.",
-      targetSelector: "#centerStage",
-      position: "right"
-    },
-    {
-      title: "Burger Layers 📚",
-      text: "Here you see the layers of your burger. You can change their order or remove them.",
-      targetSelector: "#leftPanel",
-      position: "right"
-    },
-    {
-      title: "Ingredients 🥬",
-      text: "Click an ingredient to add it to your burger. The number shows how many you have left.",
-      targetSelector: "#rightPanel",
-      position: "left"
-    },
-    {
-      title: "Sauces 🫙",
-      text: "Add sauces for extra flavor! Some recipes require them.",
-      targetSelector: isMobile ? "#mobileSaucesGroup" : "#desktopSaucesGroup",
-      position: "top"
-    },
-    {
-      title: "Stations 🔥🔪🚿",
-      text: "Switch between Assembly, Grill, Cutting Board, and Sink to cook, slice, and wash ingredients.",
-      targetSelector: "#screenSwitcher",
-      position: "bottom"
-    },
-    {
-      title: "Burger Recipes 📋",
-      text: "Check recipes to see what ingredients each burger needs.",
-      targetSelector: "#openRecipesBtn",
-      position: "top"
-    },
-    {
-      title: "Shop 🏬",
-      text: "Buy ingredients and upgrades when you run low or want better equipment.",
-      targetSelector: "#openShopBtn",
-      position: "top"
-    },
-    {
-      title: "Backpack 🎒",
-      text: "View your current stock of ingredients and upgrades.",
-      targetSelector: "#openInventoryBtn",
-      position: "top"
-    },
-    {
-      title: "Achievements 🏆",
-      text: "Earn achievements and rewards by completing special milestones.",
-      targetSelector: "#openAchievementsBtn",
-      position: "top"
-    },
-    {
-      title: "Daily Quests 🎯",
-      text: "Complete daily quests for bonus money!",
-      targetSelector: "#openQuestsBtn",
-      position: "top"
-    },
-    {
-      title: "Squeeze ✊",
-      text: "Press Squeeze to compact tall burgers.",
-      targetSelector: "#squeezeBtn",
-      position: "top"
-    },
-    {
-      title: "Eat 🍔",
-      text: "Eat your burger if you just want to enjoy it!",
-      targetSelector: "#eatBtn",
-      position: "top"
-    },
-    {
-      title: "Reset 🗑️",
-      text: "Clear the burger and return its ingredients to your stock.",
-      targetSelector: "#resetBtn",
-      position: "top"
-    },
-    {
-      title: "Save PNG 💾",
-      text: "Save a picture of your burger to your device.",
-      targetSelector: "#downloadPngBtn",
-      position: "top"
-    },
-    {
-      title: "Settings ⚙️",
-      text: "Change sound, theme, game mode, order speed, or replay this tutorial.",
-      targetSelector: "#openSettingsBtn",
-      position: "top"
-    }
+    { title: "Welcome! 🍔", text: "This is Burger Maker. Here you can create burgers, prepare ingredients, and serve customers.", targetSelector: "#centerStage", position: "right" },
+    { title: "Burger Layers 📚", text: "Here you see the layers of your burger. You can change their order or remove them.", targetSelector: "#leftPanel", position: "right" },
+    { title: "Ingredients 🥬", text: "Click an ingredient to add it to your burger. The number shows how many you have left.", targetSelector: "#rightPanel", position: "left" },
+    { title: "Sauces 🫙", text: "Add sauces for extra flavor! Some recipes require them.", targetSelector: isMobile ? "#mobileSaucesGroup" : "#desktopSaucesGroup", position: "top" },
+    { title: "Stations 🔥🔪🚿", text: "Switch between Assembly, Grill, Cutting Board, and Sink to cook, slice, and wash ingredients.", targetSelector: "#screenSwitcher", position: "bottom" },
+    { title: "Burger Recipes 📋", text: "Check recipes to see what ingredients each burger needs.", targetSelector: "#openRecipesBtn", position: "top" },
+    { title: "Shop 🏬", text: "Buy ingredients and upgrades when you run low or want better equipment.", targetSelector: "#openShopBtn", position: "top" },
+    { title: "Backpack 🎒", text: "View your current stock of ingredients and upgrades.", targetSelector: "#openInventoryBtn", position: "top" },
+    { title: "Achievements 🏆", text: "Earn achievements and rewards by completing special milestones.", targetSelector: "#openAchievementsBtn", position: "top" },
+    { title: "Daily Quests 🎯", text: "Complete daily quests for bonus money!", targetSelector: "#openQuestsBtn", position: "top" },
+    { title: "Squeeze ✊", text: "Press Squeeze to compact tall burgers.", targetSelector: "#squeezeBtn", position: "top" },
+    { title: "Eat 🍔", text: "Eat your burger if you just want to enjoy it!", targetSelector: "#eatBtn", position: "top" },
+    { title: "Reset 🗑️", text: "Clear the burger and return its ingredients to your stock.", targetSelector: "#resetBtn", position: "top" },
+    { title: "Save PNG 💾", text: "Save a picture of your burger to your device.", targetSelector: "#downloadPngBtn", position: "top" },
+    { title: "Settings ⚙️", text: "Change sound, theme, game mode, order speed, or replay this tutorial.", targetSelector: "#openSettingsBtn", position: "top" }
   ];
 }
 
@@ -313,7 +252,7 @@ function generateDailyQuestsForToday() {
       title: tpl.title,
       target: tpl.target,
       progress: 0,
-      reward: Math.max(10, Math.round(tpl.baseReward * mult)),
+      reward: Math.max(10, Math.round((tpl.baseReward ?? 5) * mult)),
       completed: false,
       claimed: false
     }))
@@ -583,8 +522,16 @@ function renderRecipesContent(body) {
 function getUpgradeCost(upgradeKey, currentLevel) {
   const cfg = UPGRADES_CONFIG[upgradeKey];
   if (!cfg || currentLevel >= cfg.maxLevel) return null;
-  const base = cfg.baseCost ?? 25;
+  if (cfg.prices && cfg.prices[currentLevel + 1] !== undefined) {
+    return cfg.prices[currentLevel + 1];
+  }
+  const base = cfg.baseCost ?? 100;
   return Math.round(base * Math.pow(1.8, currentLevel));
+}
+
+function getUpgradeDescription(cfg, level) {
+  if (cfg.descriptions && cfg.descriptions[level]) return cfg.descriptions[level];
+  return cfg.desc || '';
 }
 
 function renderUpgradeDots(level, maxLevel) {
@@ -788,7 +735,8 @@ function renderShopContent(body) {
 
   if (selectedShopTab === 'upgrades') {
     Object.entries(UPGRADES_CONFIG).forEach(([key, cfg]) => {
-      if (shopSearchQuery && !cfg.name.toLowerCase().includes(shopSearchQuery) && !cfg.desc.toLowerCase().includes(shopSearchQuery)) return;
+      const descText = getUpgradeDescription(cfg, getUpgradeLevel(key));
+      if (shopSearchQuery && !cfg.name.toLowerCase().includes(shopSearchQuery) && !descText.toLowerCase().includes(shopSearchQuery)) return;
       const lv = getUpgradeLevel(key);
       const isMax = lv >= cfg.maxLevel;
       const cost = getUpgradeCost(key, lv);
@@ -799,7 +747,7 @@ function renderShopContent(body) {
           <div class="upgrade-emoji-icon">${cfg.icon || '⚡'}</div>
           <div class="shop-item-details">
             <h4>${cfg.name} ${renderUpgradeDots(lv, cfg.maxLevel)}</h4>
-            <p class="upgrade-desc-text">${cfg.desc}</p>
+            <p class="upgrade-desc-text">${descText}</p>
           </div>
         </div>
         <div class="shop-buy-group">
@@ -882,6 +830,7 @@ function renderInventoryContent(body) {
 
   if (selectedInventoryTab === 'upgrades') {
     Object.entries(UPGRADES_CONFIG).forEach(([key, cfg]) => {
+      const descText = getUpgradeDescription(cfg, getUpgradeLevel(key));
       if (inventorySearchQuery && !cfg.name.toLowerCase().includes(inventorySearchQuery)) return;
       const lv = getUpgradeLevel(key);
       const card = document.createElement('div');
@@ -891,7 +840,7 @@ function renderInventoryContent(body) {
           <div class="upgrade-emoji-icon">${cfg.icon || '⚡'}</div>
           <div class="inventory-item-details">
             <h4>${cfg.name}</h4>
-            <p class="upgrade-desc-text">${cfg.desc}</p>
+            <p class="upgrade-desc-text">${descText}</p>
           </div>
         </div>
         <div class="inventory-right-group">
