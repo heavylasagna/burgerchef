@@ -119,12 +119,10 @@ function formatSubcountsText(counts, extraParts = []) {
 
 function getNextPreviewForSingleStock(stockId, fallbackImage) {
   if (state.currentGameMode === 'sandbox') {
-    const hasGlow = (Number(state.glowingStock[stockId]) || 0) > 0;
-    const hasDirty = !hasGlow && (Number(state.dirtyStock[stockId]) || 0) > 0;
     return {
       image: fallbackImage,
-      isDirty: hasDirty,
-      isGlowing: hasGlow
+      isDirty: false,
+      isGlowing: false
     };
   }
 
@@ -152,18 +150,6 @@ function getNextAssemblyItemPreview(item) {
   const rawImg = rawId ? (RAW_ITEM_IMAGES[rawId] || item.image) : item.image;
 
   if (state.currentGameMode === 'sandbox') {
-    if ((Number(state.glowingStock[item.id]) || 0) > 0) {
-      return { image: item.image, isDirty: false, isGlowing: true };
-    }
-    if ((Number(state.dirtyStock[item.id]) || 0) > 0) {
-      return { image: item.image, isDirty: true, isGlowing: false };
-    }
-    if (rawId && (Number(state.glowingStock[rawId]) || 0) > 0) {
-      return { image: rawImg, isDirty: false, isGlowing: true };
-    }
-    if (rawId && (Number(state.dirtyStock[rawId]) || 0) > 0) {
-      return { image: rawImg, isDirty: true, isGlowing: false };
-    }
     return { image: item.image, isDirty: false, isGlowing: false };
   }
 
@@ -189,18 +175,6 @@ function getNextBoardItemPreview(item) {
   const dirtyId = item.dirtyUncutId;
 
   if (state.currentGameMode === 'sandbox') {
-    if ((Number(state.glowingStock[cleanId]) || 0) > 0) {
-      return { image: item.rawImage, isDirty: false, isGlowing: true };
-    }
-    if ((Number(state.dirtyStock[cleanId]) || 0) > 0) {
-      return { image: item.rawImage, isDirty: true, isGlowing: false };
-    }
-    if (dirtyId && (Number(state.glowingStock[dirtyId]) || 0) > 0) {
-      return { image: item.rawImage, isDirty: true, isGlowing: true };
-    }
-    if (dirtyId && ((Number(state.ingredientStock[dirtyId]) || 0) > 0 || (Number(state.dirtyStock[dirtyId]) || 0) > 0)) {
-      return { image: item.rawImage, isDirty: true, isGlowing: false };
-    }
     return { image: item.rawImage, isDirty: false, isGlowing: false };
   }
 
@@ -754,7 +728,7 @@ export function renderGrillCookedInventory(savedScroll = null) {
   const unique = Array.from(new Set(rawArr.map(a => a.id))).map(id => rawArr.find(a => a.id === id));
   const filtered = grillCookedActiveCategory === 'all' ? unique : unique.filter(i => i.category === grillCookedActiveCategory);
   const cardsHtml = filtered.map(item => {
-    const hasGlow = (state.glowingStock[item.id] ?? 0) > 0;
+    const hasGlow = state.currentGameMode !== 'sandbox' && (state.glowingStock[item.id] ?? 0) > 0;
     return `<div class="layer-item" style="justify-content: space-between; padding: 6px 10px;"><div style="display: flex; align-items: center; gap: 8px;"><img src="${item.image}" class="layer-preview ${hasGlow ? 'orange-glow-item' : ''}"><span style="font-size: 0.75rem; color: var(--text-color);">${item.name}</span></div><span class="ingredient-stock-count">${state.currentGameMode === 'sandbox' ? '∞' : 'x' + (state.ingredientStock[item.id] ?? 0)}</span></div>`;
   }).join('');
 
@@ -825,7 +799,7 @@ export function renderBoardSlicedInventory(savedScroll = null) {
   const unique = Array.from(new Set(rawArr.map(a => a.id))).map(id => rawArr.find(a => a.id === id));
   const filtered = boardSlicedActiveCategory === 'all' ? unique : unique.filter(i => i.category === boardSlicedActiveCategory);
   const cardsHtml = filtered.map(item => {
-    const hasGlow = (state.glowingStock[item.id] ?? 0) > 0;
+    const hasGlow = state.currentGameMode !== 'sandbox' && (state.glowingStock[item.id] ?? 0) > 0;
     return `<div class="layer-item" style="justify-content: space-between; padding: 6px 10px;"><div style="display: flex; align-items: center; gap: 8px;"><img src="${item.image}" class="layer-preview ${hasGlow ? 'orange-glow-item' : ''}"><span style="font-size: 0.75rem; color: var(--text-color);">${item.name}</span></div><span class="ingredient-stock-count">${state.currentGameMode === 'sandbox' ? '∞' : 'x' + (state.ingredientStock[item.id] ?? 0)}</span></div>`;
   }).join('');
 
@@ -846,7 +820,7 @@ export function renderSinkUnwashedMenu(savedScroll = null) {
     const unwashedId = Object.keys(SINK_WASHABLE_ITEMS).find(k => SINK_WASHABLE_ITEMS[k] === item);
     const stock = state.ingredientStock[unwashedId] ?? 0;
     const isOut = state.currentGameMode !== 'sandbox' && stock <= 0;
-    const hasGlow = (Number(state.glowingStock[unwashedId]) || 0) > 0 && (state.currentGameMode === 'sandbox' || stock > 0);
+    const hasGlow = state.currentGameMode !== 'sandbox' && (Number(state.glowingStock[unwashedId]) || 0) > 0 && stock > 0;
     const imgClasses = `unwashed-filter ${hasGlow ? 'orange-glow-item' : ''}`.trim();
 
     return buildProductCardHtml({
@@ -887,7 +861,7 @@ export function renderSinkWashedInventory(savedScroll = null) {
   const unique = Array.from(new Set(rawArr.map(a => a.id))).map(id => rawArr.find(a => a.id === id));
   const filtered = sinkWashedActiveCategory === 'all' ? unique : unique.filter(i => i.category === sinkWashedActiveCategory);
   const cardsHtml = filtered.map(item => {
-    const hasGlow = (state.glowingStock[item.id] ?? 0) > 0;
+    const hasGlow = state.currentGameMode !== 'sandbox' && (state.glowingStock[item.id] ?? 0) > 0;
     return `<div class="layer-item" style="justify-content: space-between; padding: 6px 10px;"><div style="display: flex; align-items: center; gap: 8px;"><img src="${item.image}" class="layer-preview ${hasGlow ? 'orange-glow-item' : ''}"><span style="font-size: 0.75rem; color: var(--text-color);">${item.name}</span></div><span class="ingredient-stock-count">${state.currentGameMode === 'sandbox' ? '∞' : 'x' + (state.ingredientStock[item.id] ?? 0)}</span></div>`;
   }).join('');
 
