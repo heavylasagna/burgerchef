@@ -282,6 +282,7 @@ function applyMinigameOutcome(mg, success) {
     const slot = state.grillSlots[mg.slotIndex];
     if (slot) {
       const cfg = GRILLABLE_ITEMS[slot.rawId];
+      const isEgg = slot.rawId === 'raw-egg' || slot.rawId === 'egg';
       const keepIntermediateSprites = !cfg?.needsFlip;
       const cookedSprite = resolveFriedEggSprite(cfg, slot.rawId);
 
@@ -302,9 +303,12 @@ function applyMinigameOutcome(mg, success) {
       } else {
         slot.state = 'charred';
         slot.isGlowing = false;
+        slot.justBurned = true;
         delete slot.pendingBurnStartOnResume;
         if (imgEl) {
-          if (!keepIntermediateSprites && cfg && cfg.cookedImage) imgEl.src = cfg.cookedImage;
+          if ((isEgg || !keepIntermediateSprites) && cookedSprite) {
+            imgEl.src = cookedSprite;
+          }
           imgEl.classList.remove('orange-glow-item');
           imgEl.classList.add('mg-anim-shake', 'charred');
         }
