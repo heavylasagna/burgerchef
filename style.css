@@ -553,7 +553,7 @@ body.ui-hidden .top-order-widget {
 
 .toast-container {
   position: fixed;
-  top: 76px;
+  top: 62px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 30000;
@@ -568,7 +568,7 @@ body.ui-hidden .top-order-widget {
 
 @media (max-width: 900px) {
   .toast-container {
-    top: 84px;
+    top: 66px;
   }
 }
 .toast-message {
@@ -907,8 +907,8 @@ body.ui-hidden .top-order-widget {
 
 .sink-water-container {
   position: relative;
-  width: 105px;
-  height: 105px;
+  width: 100%;
+  height: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -926,7 +926,7 @@ body.ui-hidden .top-order-widget {
 
 .sink-bubble-splash-container {
   position: absolute;
-  inset: -10px;
+  inset: -6px;
   pointer-events: none;
   overflow: visible;
   z-index: 5;
@@ -934,23 +934,23 @@ body.ui-hidden .top-order-widget {
 
 .sink-bubble {
   position: absolute;
-  bottom: 5px;
-  background: rgba(255, 255, 255, 0.7);
+  bottom: 4px;
+  background: rgba(255, 255, 255, 0.72);
   border-radius: 50%;
-  animation: bubbleFloat 1.2s infinite ease-in;
+  animation: bubbleFloat 1.25s infinite ease-in;
 }
 
 @keyframes bubbleFloat {
   0% { transform: translateY(0) scale(0.6); opacity: 0.85; }
-  100% { transform: translateY(var(--dy, -25px)) scale(1.2); opacity: 0; }
+  100% { transform: translateY(var(--dy, -75px)) scale(1.25); opacity: 0; }
 }
 
 @media (min-width: 901px) {
   .grill-cooking-area,
   .board-cooking-area,
   .sink-cooking-area {
-    gap: 24px;
-    padding: 28px 24px;
+    gap: 18px;
+    padding: 22px 20px;
   }
 }
 
@@ -973,31 +973,31 @@ body.ui-hidden .top-order-widget {
 
 @media (min-width: 901px) {
   .grill-slot {
-    width: 156px;
-    height: 186px;
+    width: 148px;
+    height: 176px;
     padding-top: 8px;
   }
   .grill-slot .grill-item-wrapper,
   .grill-slot .sink-water-container {
-    width: 132px;
-    height: 132px;
+    width: 126px;
+    height: 126px;
   }
   .grill-slot .grill-item {
-    width: 132px;
-    height: 132px;
+    width: 126px;
+    height: 126px;
   }
   .grill-slot .sink-water-submerged {
-    width: 122px;
-    height: 122px;
+    width: 118px;
+    height: 118px;
   }
   .grill-slot .grill-progress-container {
-    width: 128px;
+    width: 124px;
     height: 10px;
     margin-top: 8px;
   }
   .grill-slot .oil-splash-container {
-    width: 116px;
-    height: 20px;
+    width: 132px;
+    height: 44px;
   }
   .grill-slot .flip-badge {
     font-size: 0.72rem;
@@ -1011,8 +1011,20 @@ body.ui-hidden .top-order-widget {
 
 @keyframes grillItemFlip {
   0% { transform: scale(1) rotateX(0deg); }
-  50% { transform: scale(1.22) translateY(-14px) rotateX(180deg); }
+  50% { transform: scale(1.25) translateY(-18px) rotateX(180deg); }
   100% { transform: scale(1) rotateX(360deg); }
+}
+
+.grill-burn-shake-anim {
+  animation: grillBurnShake 0.4s ease-in-out;
+}
+
+@keyframes grillBurnShake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-8px) rotate(-4deg); }
+  40% { transform: translateX(8px) rotate(4deg); }
+  60% { transform: translateX(-6px); }
+  80% { transform: translateX(6px); }
 }
 
 .grill-slot * {
@@ -1049,30 +1061,30 @@ body.ui-hidden .top-order-widget {
 
 .oil-splash-container {
   position: absolute;
-  bottom: 2px;
+  bottom: 0;
   left: 50%;
   transform: translateX(-50%);
-  width: 90px;
-  height: 15px;
+  width: 112px;
+  height: 36px;
   pointer-events: none;
-  z-index: 1;
-  overflow: hidden;
+  z-index: 4;
+  overflow: visible;
 }
 
 .oil-splash {
   position: absolute;
-  bottom: 0;
+  bottom: 2px;
   width: 6px;
   height: 6px;
   background: rgba(255, 204, 0, 0.95);
   border-radius: 50%;
-  animation: splashAnim 0.5s forwards ease-out;
+  animation: splashAnim 0.55s forwards ease-out;
   box-shadow: 0 0 6px rgba(255, 179, 0, 0.9);
 }
 
 @keyframes splashAnim {
   0% { transform: translateY(0) scale(0.4); opacity: 1; }
-  100% { transform: translateY(var(--dy)) scale(1.3); opacity: 0; }
+  100% { transform: translateY(var(--dy, -18px)) scale(1.3); opacity: 0; }
 }
 
 .grill-progress-container {
@@ -1092,7 +1104,7 @@ body.ui-hidden .top-order-widget {
   height: 100%;
   width: 0%;
   background: #ffb300;
-  transition: width 0.2s linear, background-color 0.3s;
+  transition: width 0.1s linear, background-color 0.3s;
 }
 
 .grill-progress-bar.burning {
