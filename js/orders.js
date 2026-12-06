@@ -737,7 +737,11 @@ export function handleSkipOrderClick() {
 
   if (skipOrderClickCount === 0) {
     skipOrderClickCount = 1;
-    showToast("You won't get reward. Click again to proceed", '', 'warning');
+    if (state.currentGameMode === 'sandbox') {
+      showToast('Click again to confirm', '', 'warning');
+    } else {
+      showToast("You won't get reward. Click again to proceed", '', 'warning');
+    }
     clearTimeout(skipOrderTimeout);
     skipOrderTimeout = setTimeout(() => { skipOrderClickCount = 0; }, 5000);
   } else {
