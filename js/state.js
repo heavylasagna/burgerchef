@@ -562,6 +562,7 @@ export function showToast(title, desc = '', type = 'success') {
       if (isRemoved) return;
       isRemoved = true;
       clearTimeout(hideTimeoutId);
+      clearTimeout(fadeTimeoutId);
       const idx = activeToasts.indexOf(controller);
       if (idx !== -1) activeToasts.splice(idx, 1);
       toast.classList.add('hiding');
