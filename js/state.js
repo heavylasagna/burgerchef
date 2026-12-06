@@ -17,6 +17,7 @@ export const state = {
   sinkSlots: [],
   playerMoney: 100.00,
   currentActiveOrder: null,
+  lastOrderName: null,
   timeUntilNextOrder: 120,
   currentTurboTimeLeft: 180,
   dailyQuestsData: null,
@@ -196,6 +197,7 @@ export function loadModeData() {
   state.boardSlots = JSON.parse(localStorage.getItem(getModeKey('burger_board_slots'))) || Array(3).fill(null);
   state.sinkSlots = JSON.parse(localStorage.getItem(getModeKey('burger_sink_slots'))) || Array(3).fill(null);
   state.currentActiveOrder = JSON.parse(localStorage.getItem(getModeKey('current_active_order'))) || null;
+  state.lastOrderName = localStorage.getItem(getModeKey('burger_last_order_name')) || state.currentActiveOrder?.name || null;
 
   state.timeUntilNextOrder = parseInt(localStorage.getItem(getModeKey('time_until_next_order')), 10);
   if (isNaN(state.timeUntilNextOrder)) state.timeUntilNextOrder = 120;
@@ -203,6 +205,12 @@ export function loadModeData() {
   state.dailyQuestsData = JSON.parse(localStorage.getItem(getModeKey('burger_daily_quests'))) || null;
   state.upgradesLevels = sanitizeUpgradesLevels(JSON.parse(localStorage.getItem(getModeKey('burger_upgrades'))));
   syncStationSlotArraysToTargetCount();
+}
+
+export function saveLastOrderName(orderName) {
+  if (!orderName) return;
+  state.lastOrderName = orderName;
+  localStorage.setItem(getModeKey('burger_last_order_name'), orderName);
 }
 
 export function saveStock() { localStorage.setItem(getModeKey('burger_ingredient_stock'), JSON.stringify(state.ingredientStock)); }
