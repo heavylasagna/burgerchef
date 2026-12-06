@@ -3041,3 +3041,7 @@ body.ui-hidden .critic-modifier-badge {
   font-size: 0.82rem;
   opacity: 0.65;
 }
+
+#openActivityLogBtn {
+  font-size: 0.8rem;
+}
