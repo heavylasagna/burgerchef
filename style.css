@@ -1367,75 +1367,17 @@ body.turbo-mode .toast-container {
   min-height: 0;
 }
 
-/* --- LOG MODAL STYLES --- */
-.log-tabs-bar {
-  display: flex;
-  gap: 8px;
-  margin-bottom: 10px;
-  flex-shrink: 0;
-}
-
-.log-tab-btn {
-  flex: 1;
-  padding: 8px 12px;
-  border-radius: 8px;
-  border: 1px solid var(--item-border);
-  background: var(--item-bg);
-  color: var(--text-color);
-  font-size: 0.8rem;
-  font-weight: 700;
-  cursor: pointer;
-  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
-}
-
-.log-tab-btn.active {
-  background: var(--accent-color);
-  border-color: var(--accent-color);
-  color: #fff;
-}
-
-.log-toolbar {
+/* --- ACTIVITY LOG STYLES --- */
+.activity-log-header-actions {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 10px;
-  flex-shrink: 0;
 }
 
-.log-count-label {
-  font-size: 0.78rem;
-  font-weight: 600;
-  opacity: 0.75;
-}
-
-.btn-clear-log {
-  background: rgba(211, 47, 47, 0.14);
-  border: 1.5px solid #d32f2f;
-  color: #ef5350;
-  padding: 6px 12px;
-  border-radius: 8px;
-  font-size: 0.78rem;
-  font-weight: 700;
-  cursor: pointer;
-  transition: background 0.15s ease, opacity 0.15s ease;
-}
-
-body.light-theme .btn-clear-log {
-  color: #c62828;
-}
-
-.btn-clear-log:hover:not(:disabled) {
-  background: rgba(211, 47, 47, 0.26);
-}
-
-.btn-clear-log:disabled {
-  opacity: 0.35;
-  cursor: not-allowed;
-}
-
-.log-entries-body {
-  gap: 8px;
+.activity-log-clear-btn {
+  width: auto !important;
+  padding: 5px 10px !important;
+  font-size: 0.75rem !important;
+  margin-right: 14px;
 }
 
 .log-entry-card {
@@ -1475,84 +1417,107 @@ body.light-theme .btn-clear-log {
   gap: 4px;
 }
 
-.log-entry-top {
+.log-entry-title {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--text-color);
+  word-break: break-word;
+}
+
+.log-entry-line {
+  font-size: 0.76rem;
+  line-height: 1.38;
+  color: var(--text-color);
+  opacity: 0.88;
+  word-break: break-word;
+}
+
+.log-entry-line strong {
+  color: var(--accent-color);
+}
+
+.log-wrong-item {
+  color: #ff6b6b;
+  font-weight: 700;
+}
+
+body.light-theme .log-wrong-item {
+  color: #c62828;
+}
+
+.log-entry-side {
   display: flex;
-  align-items: baseline;
-  gap: 8px;
-  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+  margin-left: 6px;
 }
 
 .log-entry-time {
   font-family: monospace;
-  font-size: 0.74rem;
-  font-weight: 700;
-  color: var(--accent-color);
-  background: var(--stock-badge-bg);
-  padding: 2px 6px;
-  border-radius: 5px;
-  flex-shrink: 0;
-}
-
-.log-entry-title {
-  font-size: 0.84rem;
+  font-size: 0.72rem;
   font-weight: 700;
   color: var(--text-color);
-}
-
-.log-entry-details {
-  font-size: 0.76rem;
-  line-height: 1.35;
-  color: var(--text-color);
-  opacity: 0.85;
-  word-break: break-word;
-}
-
-.log-entry-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  margin-top: 2px;
-}
-
-.log-meta-chip {
-  font-size: 0.68rem;
-  font-weight: 600;
-  padding: 2px 7px;
-  border-radius: 6px;
-  background: var(--stock-badge-bg);
-  border: 1px solid var(--item-border);
-  color: var(--text-color);
-  opacity: 0.9;
+  opacity: 0.65;
+  margin-right: 4px;
 }
 
 .log-entry-remove-btn {
-  width: 24px;
-  height: 24px;
-  min-width: 24px;
+  width: 22px;
+  height: 22px;
   border-radius: 6px;
   border: 1px solid var(--item-border);
   background: var(--modal-bg);
   color: var(--text-color);
-  font-size: 0.75rem;
+  font-size: 0.72rem;
   font-weight: 700;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  opacity: 0.75;
+  transition: opacity 0.15s ease, background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
 .log-entry-remove-btn:hover {
-  background: rgba(211, 47, 47, 0.2);
+  opacity: 1;
+  background: rgba(211, 47, 47, 0.22);
   border-color: #d32f2f;
   color: #ef5350;
+}
+
+.log-plain-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.03);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  font-size: 0.76rem;
+  line-height: 1.3;
+  color: var(--text-color);
+  opacity: 0.56;
+  flex-shrink: 0;
+}
+
+body.light-theme .log-plain-row {
+  background: rgba(0, 0, 0, 0.025);
+  border-bottom-color: rgba(0, 0, 0, 0.07);
+}
+
+.log-plain-text {
+  flex: 1;
+  min-width: 0;
+  word-break: break-word;
 }
 
 .log-empty-state {
   text-align: center;
   padding: 36px 16px;
   font-size: 0.82rem;
-  opacity: 0.65;
+  opacity: 0.55;
 }
 
 .shop-header-right-group {
