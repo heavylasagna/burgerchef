@@ -82,12 +82,12 @@ export const INGREDIENTS = [
   { id: 'fried-bacon', name: 'Bacon', category: 'protein', image: 'images/fried-bacon.png' },
   { id: 'fried-egg', name: 'Egg', category: 'protein', image: 'images/fried-egg.png' },
   { id: 'cheese', name: 'Cheese', category: 'protein', image: 'images/cheese.png' },
-  { id: 'champignons', name: 'Champignons', category: 'vegetables', image: 'images/champignons.png' },
   { id: 'lettuce', name: 'Lettuce', category: 'vegetables', image: 'images/lettuce.png' },
   { id: 'tomato', name: 'Tomato', category: 'vegetables', image: 'images/tomato.png' },
   { id: 'pickles', name: 'Pickles', category: 'vegetables', image: 'images/pickles.png' },
   { id: 'red-onion', name: 'Red Onion', category: 'vegetables', image: 'images/red-onion.png' },
-  { id: 'white-onion', name: 'White Onion', category: 'vegetables', image: 'images/white-onion.png' }
+  { id: 'white-onion', name: 'White Onion', category: 'vegetables', image: 'images/white-onion.png' },
+  { id: 'champignons', name: 'Champignons', category: 'vegetables', image: 'images/champignons.png' }
 ];
 
 export const SAUCES = [
@@ -108,12 +108,12 @@ export const SHOP_ITEMS = [
   { id: 'raw-bacon', name: 'Bacon (Raw)', category: 'protein', image: 'images/raw-bacon.png' },
   { id: 'raw-egg', name: 'Egg (Raw)', category: 'protein', image: 'images/egg.png' },
   { id: 'uncut-cheese', name: 'Cheese (Uncut)', category: 'protein', image: 'images/uncut-cheese.png' },
-  { id: 'unwashed-uncut-champignons', name: 'Champignons (Dirty)', category: 'vegetables', image: 'images/uncut-champignons.png' },
   { id: 'unwashed-uncut-lettuce', name: 'Lettuce (Dirty)', category: 'vegetables', image: 'images/uncut-lettuce.png' },
   { id: 'unwashed-uncut-tomato', name: 'Tomato (Dirty)', category: 'vegetables', image: 'images/uncut-tomato.png' },
   { id: 'unwashed-uncut-pickles', name: 'Pickles (Dirty)', category: 'vegetables', image: 'images/uncut-pickles.png' },
   { id: 'unwashed-uncut-red-onion', name: 'Red Onion (Dirty)', category: 'vegetables', image: 'images/uncut-red-onion.png' },
   { id: 'unwashed-uncut-white-onion', name: 'White Onion (Dirty)', category: 'vegetables', image: 'images/uncut-white-onion.png' },
+  { id: 'unwashed-uncut-champignons', name: 'Champignons (Dirty)', category: 'vegetables', image: 'images/uncut-champignons.png' },
   { id: 'mayo', name: 'Mayo', category: 'sauce', image: 'images/sauce-mayo.png', isSauce: true },
   { id: 'ketchup', name: 'Ketchup', category: 'sauce', image: 'images/sauce-ketchup.png', isSauce: true },
   { id: 'mustard', name: 'Mustard', category: 'sauce', image: 'images/sauce-mustard.png', isSauce: true },
@@ -158,28 +158,28 @@ export const GRILLABLE_ITEMS = {
     cookedId: 'fried-egg', cookedImage: 'images/fried-egg.png',
     needsFlip: false, cookTime: 15, burnTime: 9, category: 'protein'
   },
-  'raw-champignons': {
-    name: 'Champignons', menuImage: 'images/raw-champignons.png', rawImage: 'images/raw-champignons.png',
-    flip1Image: 'images/raw-champignons.png', flip2Image: 'images/champignons.png',
-    cookedId: 'champignons', cookedImage: 'images/champignons.png',
-    needsFlip: false, cookTime: 15, burnTime: 9, category: 'vegetables'
-  },
   'raw-cheese': {
     name: 'Cheese', menuImage: 'images/raw-cheese.png', rawImage: 'images/raw-cheese.png',
     flip1Image: 'images/raw-cheese.png', flip2Image: 'images/cheese.png',
     cookedId: 'cheese', cookedImage: 'images/cheese.png',
     needsFlip: false, cookTime: 12, burnTime: 8, category: 'protein'
+  },
+  'raw-champignons': {
+    name: 'Champignons', menuImage: 'images/raw-champignons.png', rawImage: 'images/raw-champignons.png',
+    flip1Image: 'images/raw-champignons.png', flip2Image: 'images/champignons.png',
+    cookedId: 'champignons', cookedImage: 'images/champignons.png',
+    needsFlip: false, cookTime: 15, burnTime: 9, category: 'vegetables'
   }
 };
 
 export const BOARD_PRODUCE_ITEMS = {
-  champignons: { key: 'champignons', name: 'Champignons', cleanUncutId: 'uncut-champignons', dirtyUncutId: 'unwashed-uncut-champignons', rawImage: 'images/uncut-champignons.png', slicedId: 'raw-champignons', slicedImage: 'images/raw-champignons.png', cutTime: 12, category: 'vegetables', canBeDirty: true },
+  cheese: { key: 'cheese', name: 'Cheese', cleanUncutId: 'uncut-cheese', dirtyUncutId: null, rawImage: 'images/uncut-cheese.png', slicedId: 'raw-cheese', slicedImage: 'images/raw-cheese.png', cutTime: 12, category: 'protein', canBeDirty: false },
   lettuce: { key: 'lettuce', name: 'Lettuce', cleanUncutId: 'uncut-lettuce', dirtyUncutId: 'unwashed-uncut-lettuce', rawImage: 'images/uncut-lettuce.png', slicedId: 'lettuce', slicedImage: 'images/lettuce.png', cutTime: 11, category: 'vegetables', canBeDirty: true },
   tomato: { key: 'tomato', name: 'Tomato', cleanUncutId: 'uncut-tomato', dirtyUncutId: 'unwashed-uncut-tomato', rawImage: 'images/uncut-tomato.png', slicedId: 'tomato', slicedImage: 'images/tomato.png', cutTime: 11, category: 'fruit', canBeDirty: true },
   pickles: { key: 'pickles', name: 'Pickles', cleanUncutId: 'uncut-pickles', dirtyUncutId: 'unwashed-uncut-pickles', rawImage: 'images/uncut-pickles.png', slicedId: 'pickles', slicedImage: 'images/pickles.png', cutTime: 11, category: 'vegetables', canBeDirty: true },
   'red-onion': { key: 'red-onion', name: 'Red Onion', cleanUncutId: 'uncut-red-onion', dirtyUncutId: 'unwashed-uncut-red-onion', rawImage: 'images/uncut-red-onion.png', slicedId: 'red-onion', slicedImage: 'images/red-onion.png', cutTime: 11, category: 'vegetables', canBeDirty: true },
   'white-onion': { key: 'white-onion', name: 'White Onion', cleanUncutId: 'uncut-white-onion', dirtyUncutId: 'unwashed-uncut-white-onion', rawImage: 'images/uncut-white-onion.png', slicedId: 'white-onion', slicedImage: 'images/white-onion.png', cutTime: 11, category: 'vegetables', canBeDirty: true },
-  cheese: { key: 'cheese', name: 'Cheese', cleanUncutId: 'uncut-cheese', dirtyUncutId: null, rawImage: 'images/uncut-cheese.png', slicedId: 'raw-cheese', slicedImage: 'images/raw-cheese.png', cutTime: 12, category: 'protein', canBeDirty: false }
+  champignons: { key: 'champignons', name: 'Champignons', cleanUncutId: 'uncut-champignons', dirtyUncutId: 'unwashed-uncut-champignons', rawImage: 'images/uncut-champignons.png', slicedId: 'raw-champignons', slicedImage: 'images/raw-champignons.png', cutTime: 12, category: 'vegetables', canBeDirty: true }
 };
 
 export const SINK_WASHABLE_ITEMS = {
