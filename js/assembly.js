@@ -51,21 +51,34 @@ let sinkWashedActiveCategory = 'all';
 let resetClickCount = 0;
 let resetClickTimeout = null;
 
-function getSingleStockCounts(stockId) {
+function canHaveDirtyProperty(category, isSinkDirtyMenu = false) {
+  if (isSinkDirtyMenu) return true;
+  return category === 'vegetables' || category === 'fruit';
+}
+
+function getSingleStockCounts(stockId, { allowDirty = false, allowClean = true, allowShiny = true } = {}) {
   if (!stockId) return { shiny: 0, clean: 0, dirty: 0 };
   if (state.currentGameMode === 'sandbox') {
-    return { shiny: '∞', clean: '∞', dirty: '∞' };
+    return {
+      shiny: allowShiny ? '∞' : 0,
+      clean: allowClean ? '∞' : 0,
+      dirty: allowDirty ? '∞' : 0
+    };
   }
   const total = Math.max(0, Number(state.ingredientStock[stockId]) || 0);
-  const shiny = Math.min(total, Math.max(0, Number(state.glowingStock[stockId]) || 0));
-  const dirty = Math.min(total, Math.max(0, Number(state.dirtyStock[stockId]) || 0));
-  const clean = Math.max(0, total - dirty);
+  const shiny = allowShiny ? Math.min(total, Math.max(0, Number(state.glowingStock[stockId]) || 0)) : 0;
+  const dirty = allowDirty ? Math.min(total, Math.max(0, Number(state.dirtyStock[stockId]) || 0)) : 0;
+  const clean = allowClean ? Math.max(0, total - dirty) : 0;
   return { shiny, clean, dirty };
 }
 
 function sumCounts(a, b) {
   if (state.currentGameMode === 'sandbox') {
-    return { shiny: '∞', clean: '∞', dirty: '∞' };
+    return {
+      shiny: (a.shiny === '∞' || b.shiny === '∞') ? '∞' : 0,
+      clean: (a.clean === '∞' || b.clean === '∞') ? '∞' : 0,
+      dirty: (a.dirty === '∞' || b.dirty === '∞') ? '∞' : 0
+    };
   }
   return {
     shiny: (Number(a.shiny) || 0) + (Number(b.shiny) || 0),
@@ -74,8 +87,27 @@ function sumCounts(a, b) {
   };
 }
 
-function formatSubcountsText(counts) {
-  return `Shiny: ${counts.shiny}, clean: ${counts.clean}, dirty: ${counts.dirty}`;
+function formatSubcountsText(counts, extraParts = []) {
+  const parts = [];
+  const isSandbox = state.currentGameMode === 'sandbox';
+
+  if (counts.shiny === '∞' || (Number(counts.shiny) || 0) > 0) {
+    parts.push(`shiny: ${isSandbox ? '∞' : Number(counts.shiny)}`);
+  }
+  if (counts.clean === '∞' || (Number(counts.clean) || 0) > 0) {
+    parts.push(`clean: ${isSandbox ? '∞' : Number(counts.clean)}`);
+  }
+  if (counts.dirty === '∞' || (Number(counts.dirty) || 0) > 0) {
+    parts.push(`dirty: ${isSandbox ? '∞' : Number(counts.dirty)}`);
+  }
+
+  extraParts.forEach(({ label, value }) => {
+    if (value === '∞' || (Number(value) || 0) > 0) {
+      parts.push(`${label}: ${isSandbox ? '∞' : Number(value)}`);
+    }
+  });
+
+  return parts.join(', ');
 }
 
 function getNextPreviewForSingleStock(stockId, fallbackImage) {
@@ -195,20 +227,25 @@ function getNextBoardItemPreview(item) {
 function getBoardItemCounts(item) {
   const cleanId = item.cleanUncutId;
   const dirtyId = item.dirtyUncutId;
+  const allowDirty = canHaveDirtyProperty(item.category, false);
 
   if (state.currentGameMode === 'sandbox') {
-    return { shiny: '∞', clean: '∞', dirty: '∞' };
+    return {
+      shiny: '∞',
+      clean: '∞',
+      dirty: allowDirty ? '∞' : 0
+    };
   }
 
   const cleanTotal = Math.max(0, Number(state.ingredientStock[cleanId]) || 0);
   const cleanShiny = Math.min(cleanTotal, Math.max(0, Number(state.glowingStock[cleanId]) || 0));
-  const cleanDirtyFlag = Math.min(cleanTotal, Math.max(0, Number(state.dirtyStock[cleanId]) || 0));
+  const cleanDirtyFlag = allowDirty ? Math.min(cleanTotal, Math.max(0, Number(state.dirtyStock[cleanId]) || 0)) : 0;
   const cleanCount = Math.max(0, cleanTotal - cleanDirtyFlag);
 
   const dirtyTotal = dirtyId ? Math.max(0, Number(state.ingredientStock[dirtyId]) || 0) : 0;
   const dirtyShiny = dirtyId ? Math.min(dirtyTotal, Math.max(0, Number(state.glowingStock[dirtyId]) || 0)) : 0;
-  const dirtyExtraFlag = dirtyId ? Math.min(dirtyTotal, Math.max(0, Number(state.dirtyStock[dirtyId]) || 0)) : 0;
-  const dirtyCount = dirtyTotal + cleanDirtyFlag + Math.max(0, dirtyExtraFlag - dirtyTotal);
+  const dirtyExtraFlag = (allowDirty && dirtyId) ? Math.max(0, Number(state.dirtyStock[dirtyId]) || 0) : 0;
+  const dirtyCount = allowDirty ? (dirtyTotal + cleanDirtyFlag + dirtyExtraFlag) : 0;
 
   return {
     shiny: cleanShiny + dirtyShiny,
@@ -217,18 +254,23 @@ function getBoardItemCounts(item) {
   };
 }
 
-function getSinkItemCounts(unwashedId) {
+function getSinkItemCounts(unwashedId, category) {
+  const allowDirty = canHaveDirtyProperty(category, true);
   if (state.currentGameMode === 'sandbox') {
-    return { shiny: '∞', clean: '∞', dirty: '∞' };
+    return { shiny: '∞', clean: 0, dirty: allowDirty ? '∞' : 0 };
   }
   const total = Math.max(0, Number(state.ingredientStock[unwashedId]) || 0);
   const shiny = Math.min(total, Math.max(0, Number(state.glowingStock[unwashedId]) || 0));
-  const extraDirty = Math.max(0, Number(state.dirtyStock[unwashedId]) || 0);
-  const dirty = total + extraDirty;
+  const extraDirty = allowDirty ? Math.max(0, Number(state.dirtyStock[unwashedId]) || 0) : 0;
+  const dirty = allowDirty ? (total + extraDirty) : 0;
   return { shiny, clean: 0, dirty };
 }
 
 function buildProductCardHtml({ onclickAttr, disabledClass, imgSrc, imgClasses, altText, name, stockText, subcountsText }) {
+  const subcountsHtml = subcountsText
+    ? `<div class="ingredient-subcounts">${subcountsText}</div>`
+    : '';
+
   return `
     <div class="ingredient-card ${disabledClass}" ${onclickAttr}>
       <div class="ingredient-card-top">
@@ -238,7 +280,7 @@ function buildProductCardHtml({ onclickAttr, disabledClass, imgSrc, imgClasses, 
         </div>
         <span class="ingredient-stock-count">${stockText}</span>
       </div>
-      <div class="ingredient-subcounts">${subcountsText}</div>
+      ${subcountsHtml}
     </div>
   `;
 }
@@ -575,10 +617,37 @@ export function renderIngredientsMenu(savedScroll = null) {
     const preview = getNextAssemblyItemPreview(item);
     const imgClasses = `${preview.isDirty ? 'unwashed-filter' : ''} ${preview.isGlowing ? 'orange-glow-item' : ''}`.trim();
 
+    const isBread = item.category === 'bread';
+    const allowDirty = canHaveDirtyProperty(item.category, false);
     const rawId = ASSEMBLY_RAW_FALLBACK[item.id];
-    const totalCounts = rawId
-      ? sumCounts(getSingleStockCounts(item.id), getSingleStockCounts(rawId))
-      : getSingleStockCounts(item.id);
+    const isGrillable = Boolean(rawId && GRILLABLE_ITEMS[rawId]);
+
+    const mainCounts = getSingleStockCounts(item.id, {
+      allowDirty,
+      allowClean: !isBread,
+      allowShiny: !isBread
+    });
+    const rawCounts = rawId
+      ? getSingleStockCounts(rawId, {
+          allowDirty,
+          allowClean: !isBread,
+          allowShiny: !isBread
+        })
+      : { shiny: 0, clean: 0, dirty: 0 };
+
+    const totalCounts = isBread
+      ? { shiny: 0, clean: 0, dirty: 0 }
+      : sumCounts(mainCounts, rawCounts);
+
+    const extraParts = [];
+    if (isGrillable) {
+      const cookedVal = state.currentGameMode === 'sandbox' ? '∞' : (Number(state.ingredientStock[item.id]) || 0);
+      const rawVal = state.currentGameMode === 'sandbox' ? '∞' : (Number(state.ingredientStock[rawId]) || 0);
+      extraParts.push({ label: 'cooked', value: cookedVal });
+      extraParts.push({ label: 'raw', value: rawVal });
+    }
+
+    const subcountsText = isBread ? '' : formatSubcountsText(totalCounts, extraParts);
 
     return buildProductCardHtml({
       onclickAttr: `onclick="window.handleAssemblyClick('${item.id}')"`,
@@ -588,7 +657,7 @@ export function renderIngredientsMenu(savedScroll = null) {
       altText: item.name,
       name: item.name,
       stockText: countText,
-      subcountsText: formatSubcountsText(totalCounts)
+      subcountsText
     });
   }).join('');
 
@@ -625,6 +694,20 @@ export function renderGrillIngredientsMenu(savedScroll = null) {
     const preview = getNextPreviewForSingleStock(rawId, baseImg);
     const imgClasses = `${preview.isDirty ? 'unwashed-filter' : ''} ${preview.isGlowing ? 'orange-glow-item' : ''}`.trim();
 
+    const allowDirty = canHaveDirtyProperty(item.category, false);
+    const rawCounts = getSingleStockCounts(rawId, {
+      allowDirty,
+      allowClean: true,
+      allowShiny: true
+    });
+
+    const cookedVal = state.currentGameMode === 'sandbox' ? '∞' : (Number(state.ingredientStock[item.cookedId]) || 0);
+    const rawVal = state.currentGameMode === 'sandbox' ? '∞' : (Number(state.ingredientStock[rawId]) || 0);
+    const subcountsText = formatSubcountsText(rawCounts, [
+      { label: 'cooked', value: cookedVal },
+      { label: 'raw', value: rawVal }
+    ]);
+
     return buildProductCardHtml({
       onclickAttr: `onclick="window.handleGrillAddClick('${rawId}')"`,
       disabledClass: isOut ? 'disabled' : '',
@@ -633,7 +716,7 @@ export function renderGrillIngredientsMenu(savedScroll = null) {
       altText: item.name,
       name: item.name,
       stockText: state.currentGameMode === 'sandbox' ? '∞' : 'x' + stock,
-      subcountsText: formatSubcountsText(getSingleStockCounts(rawId))
+      subcountsText
     });
   }).join('');
 
@@ -688,6 +771,7 @@ export function renderBoardUncutMenu(savedScroll = null) {
     const isOut = state.currentGameMode !== 'sandbox' && total <= 0;
     const preview = getNextBoardItemPreview(item);
     const imgClasses = `${preview.isDirty ? 'unwashed-filter' : ''} ${preview.isGlowing ? 'orange-glow-item' : ''}`.trim();
+    const subcountsText = formatSubcountsText(getBoardItemCounts(item));
 
     return buildProductCardHtml({
       onclickAttr: `onclick="window.handleBoardAddClick('${item.key}')"`,
@@ -697,7 +781,7 @@ export function renderBoardUncutMenu(savedScroll = null) {
       altText: item.name,
       name: item.name,
       stockText: state.currentGameMode === 'sandbox' ? '∞' : 'x' + total,
-      subcountsText: formatSubcountsText(getBoardItemCounts(item))
+      subcountsText
     });
   }).join('');
 
@@ -750,6 +834,7 @@ export function renderSinkUnwashedMenu(savedScroll = null) {
     const isOut = state.currentGameMode !== 'sandbox' && stock <= 0;
     const hasGlow = (Number(state.glowingStock[unwashedId]) || 0) > 0 && (state.currentGameMode === 'sandbox' || stock > 0);
     const imgClasses = `unwashed-filter ${hasGlow ? 'orange-glow-item' : ''}`.trim();
+    const subcountsText = formatSubcountsText(getSinkItemCounts(unwashedId, item.category));
 
     return buildProductCardHtml({
       onclickAttr: `onclick="window.handleSinkAddClick('${unwashedId}')"`,
@@ -759,7 +844,7 @@ export function renderSinkUnwashedMenu(savedScroll = null) {
       altText: item.name,
       name: item.name,
       stockText: state.currentGameMode === 'sandbox' ? '∞' : 'x' + stock,
-      subcountsText: formatSubcountsText(getSinkItemCounts(unwashedId))
+      subcountsText
     });
   }).join('');
 
