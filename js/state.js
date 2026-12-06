@@ -22,6 +22,8 @@ export const state = {
   currentTurboTimeLeft: 180,
   dailyQuestsData: null,
   upgradesLevels: { extra_slots: 0, speed_up: 0, slow_burn: 0, charm: 0 },
+  orderLogs: [],
+  activityLogs: [],
   isEating: false,
   isSqueezed: false,
   isAddingInProgress: false,
@@ -44,6 +46,74 @@ export const state = {
   criticCooldownOrdersLeft: 0,
   hooks: {}
 };
+
+const MAX_LOG_ENTRIES = 250;
+
+export function formatCurrentLogTime(ts = Date.now()) {
+  const d = new Date(ts);
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  const ss = String(d.getSeconds()).padStart(2, '0');
+  return `${hh}:${mm}:${ss}`;
+}
+
+export function saveLogsState() {
+  try {
+    localStorage.setItem(getModeKey('burger_order_logs'), JSON.stringify(state.orderLogs.slice(0, MAX_LOG_ENTRIES)));
+    localStorage.setItem(getModeKey('burger_activity_logs'), JSON.stringify(state.activityLogs.slice(0, MAX_LOG_ENTRIES)));
+  } catch (e) {}
+}
+
+function createLogEntry(tab, payload = {}) {
+  const now = Date.now();
+  return {
+    id: `${now}_${Math.random().toString(36).slice(2, 8)}`,
+    tab,
+    timestamp: now,
+    time: formatCurrentLogTime(now),
+    status: payload.status || 'info',
+    title: String(payload.title || ''),
+    details: String(payload.details || ''),
+    meta: Array.isArray(payload.meta) ? payload.meta.filter(Boolean).map(String) : []
+  };
+}
+
+export function appendOrderLog(payload = {}) {
+  const entry = createLogEntry('orders', payload);
+  state.orderLogs = [entry, ...(Array.isArray(state.orderLogs) ? state.orderLogs : [])].slice(0, MAX_LOG_ENTRIES);
+  saveLogsState();
+  callHook('onLogsUpdated', 'orders');
+  return entry;
+}
+
+export function appendActivityLog(payload = {}) {
+  const entry = createLogEntry('activity', payload);
+  state.activityLogs = [entry, ...(Array.isArray(state.activityLogs) ? state.activityLogs : [])].slice(0, MAX_LOG_ENTRIES);
+  saveLogsState();
+  callHook('onLogsUpdated', 'activity');
+  return entry;
+}
+
+export function removeLogEntry(tab, entryId) {
+  if (!entryId) return;
+  if (tab === 'orders') {
+    state.orderLogs = (state.orderLogs || []).filter(item => item.id !== entryId);
+  } else if (tab === 'activity') {
+    state.activityLogs = (state.activityLogs || []).filter(item => item.id !== entryId);
+  }
+  saveLogsState();
+  callHook('onLogsUpdated', tab);
+}
+
+export function clearLogTab(tab) {
+  if (tab === 'orders') {
+    state.orderLogs = [];
+  } else if (tab === 'activity') {
+    state.activityLogs = [];
+  }
+  saveLogsState();
+  callHook('onLogsUpdated', tab);
+}
 
 export function registerHook(name, fn) {
   state.hooks[name] = fn;
@@ -209,7 +279,23 @@ export function loadModeData() {
 
   state.dailyQuestsData = JSON.parse(localStorage.getItem(getModeKey('burger_daily_quests'))) || null;
   state.upgradesLevels = sanitizeUpgradesLevels(JSON.parse(localStorage.getItem(getModeKey('burger_upgrades'))));
+
+  try {
+    state.orderLogs = JSON.parse(localStorage.getItem(getModeKey('burger_order_logs'))) || [];
+    if (!Array.isArray(state.orderLogs)) state.orderLogs = [];
+  } catch (e) {
+    state.orderLogs = [];
+  }
+
+  try {
+    state.activityLogs = JSON.parse(localStorage.getItem(getModeKey('burger_activity_logs'))) || [];
+    if (!Array.isArray(state.activityLogs)) state.activityLogs = [];
+  } catch (e) {
+    state.activityLogs = [];
+  }
+
   syncStationSlotArraysToTargetCount();
+  callHook('onLogsUpdated', 'all');
 }
 
 export function saveLastOrderName(orderName) {
@@ -510,7 +596,7 @@ export function enforceActiveToastLimit(container) {
   }
 }
 
-export function showToast(title, message, type = 'info') {
+export function showToast(title, message, type = 'info', logActivity = true) {
   const container = document.getElementById('toastContainer');
   if (!container) return;
   enforceActiveToastLimit(container);
@@ -528,6 +614,15 @@ export function showToast(title, message, type = 'info') {
       setTimeout(() => { if (toast.parentElement) toast.remove(); }, 300);
     }
   }, 3500);
+
+  if (logActivity && (title || message)) {
+    appendActivityLog({
+      status: type || 'info',
+      title: title || 'Notification',
+      details: message || '',
+      meta: ['Toast']
+    });
+  }
 }
 
 export function updateMoneyDisplay(amount = null, isPlus = true) {
