@@ -46,7 +46,8 @@ export const state = {
 export function isGamePaused() {
   const settingsOpen = Boolean(document.getElementById('settingsModal')?.classList.contains('open'));
   const tutorialActive = Boolean(document.getElementById('tutorialOverlay')?.classList.contains('active'));
-  return Boolean(state.isGamePaused || settingsOpen || tutorialActive);
+  const modalOpen = Boolean(document.body?.classList.contains('modal-open'));
+  return Boolean(state.isGamePaused || settingsOpen || tutorialActive || modalOpen);
 }
 
 export function registerHook(name, fn) {
