@@ -25,7 +25,8 @@ import {
   updateMoneyDisplay,
   showToast,
   appendOrderLog,
-  appendActivityLog
+  appendActivityLog,
+  recordStatEvent
 } from './state.js';
 import { SOUNDS, playSound, positionMusicToast } from './audio.js';
 import { updateBurgerDisplay, updateActionButtonsVisibility, setPutAwayMode } from './assembly.js';
@@ -164,6 +165,8 @@ function applyCriticSkippedPenalty(activeOrderCost) {
     penalty = Math.round((getCriticBonusOrFineAmount(activeOrderCost) + activeOrderCost * 0.5) * penaltyFactor * 100) / 100;
     state.playerMoney -= penalty;
     updateMoneyDisplay(penalty, false);
+    recordStatEvent('penalty', { amount: penalty });
+    recordStatEvent('money_spent', { amount: penalty });
     if (affectedCount > 0) {
       state.criticModifierState = { remainingOrders: affectedCount, effect: 'penalty' };
       saveCriticModifierState();
@@ -462,7 +465,7 @@ function getBurgerCost(burgerLayers) {
 }
 
 function calculateGlowingBonus(burgerLayers) {
-  if (state.currentGameMode === 'sandbox') return 0;
+  if (state.currentGameMode === 'sandbox') return { amount: 0, count: 0 };
   const mult = state.currentGameMode === 'turbo' ? 1.1 : getOrderMultiplier();
   let bonus = 0;
   let shinyCount = 0;
@@ -591,6 +594,8 @@ export function checkOrderSubmission() {
     playSound(SOUNDS.complete);
     callHook('trackQuestProgress', 'make_burgers', 1);
     const partialMatch = !modestForgivesFlaw && discrepancies > 0;
+    recordStatEvent('order_result', { outcome: partialMatch ? 'partial' : 'correct' });
+
     let totalPayout = 0;
     let baseReward = 0;
     let criticBonusAmount = 0;
@@ -628,6 +633,12 @@ export function checkOrderSubmission() {
       state.playerMoney += totalPayout;
       updateMoneyDisplay(totalPayout, true);
       callHook('trackQuestProgress', 'earn_money', totalPayout);
+
+      recordStatEvent('money_earned', { amount: totalPayout });
+      const totalBonusOnly = Math.round((glowBonus + criticBonusAmount + vipBonusAmount) * 100) / 100;
+      if (totalBonusOnly > 0) {
+        recordStatEvent('bonus', { amount: totalBonusOnly });
+      }
     }
 
     const glowSuffix = glowBonus > 0 ? ` (+$${glowBonus.toFixed(2)} glow bonus!)` : '';
@@ -669,6 +680,8 @@ export function checkOrderSubmission() {
     finishBurgerAnimation();
   } else {
     playSound(SOUNDS.wrongOrder);
+    recordStatEvent('order_result', { outcome: 'wrong' });
+
     let penalty = 0;
     const criticBaseFine = isCritic ? Math.round((getCriticBonusOrFineAmount(cost) + cost * 0.5) * penaltyFactor * 100) / 100 : 0;
     const poisonFine = isPoisoned ? Math.round(cost * getPoisonPenaltyMultiplier() * penaltyFactor * 100) / 100 : 0;
@@ -690,6 +703,8 @@ export function checkOrderSubmission() {
       }
       state.playerMoney -= penalty;
       updateMoneyDisplay(penalty, false);
+      recordStatEvent('penalty', { amount: penalty });
+      recordStatEvent('money_spent', { amount: penalty });
     }
 
     if (isCritic && isPoisoned) showToast('Critic Poisoned! 🤢🧐', `Fail + poisoning fine -$${penalty.toFixed(2)} & 50% off next ${getCriticAffectedOrdersCount()} orders.`, 'error', false);
@@ -748,9 +763,11 @@ export function handleSkipOrderClick() {
     skipOrderClickCount = 0;
     clearTimeout(skipOrderTimeout);
     stopIndecisiveDiceLoop();
+    recordStatEvent('order_skipped');
+
     if (isSkippingCritic) {
       playSound(SOUNDS.wrongOrder);
-      const penalty = applyCriticSkippedPenalty(activeOrderCost);
+      applyCriticSkippedPenalty(activeOrderCost);
       if (activeOrderSnapshot) {
         appendOrderLog({
           status: 'error',
@@ -776,6 +793,8 @@ export function handleSkipOrderClick() {
       if (state.currentGameMode !== 'sandbox') {
         state.playerMoney -= penalty;
         updateMoneyDisplay(penalty, false);
+        recordStatEvent('penalty', { amount: penalty });
+        recordStatEvent('money_spent', { amount: penalty });
       }
       showToast(`Fined! -$${penalty.toFixed(2)}`, '', 'error', false);
       if (activeOrderSnapshot) {
@@ -832,11 +851,14 @@ export function tickOrdersTimer() {
       };
       state.currentTurboTimeLeft = getTurboBaseDurationSeconds();
       playSound(SOUNDS.wrongOrder);
+      recordStatEvent('order_skipped');
       const activeOrderCost = state.currentActiveOrder?.ids ? state.currentActiveOrder.ids.reduce((s, id) => s + (ITEM_PRICES[id] || 1), 0) : 10;
       const penalty = Math.round(activeOrderCost * Math.max(0.25, 1 - getCharmPenaltyDiscount()) * 100) / 100;
       if (state.currentGameMode !== 'sandbox') {
         state.playerMoney -= penalty;
         updateMoneyDisplay(penalty, false);
+        recordStatEvent('penalty', { amount: penalty });
+        recordStatEvent('money_spent', { amount: penalty });
       }
       showToast('You ran out of time!', `-$${penalty.toFixed(2)} penalty`, 'error', false);
       appendOrderLog({
