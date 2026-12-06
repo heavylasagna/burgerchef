@@ -1648,6 +1648,11 @@ input[type="range"]::-webkit-slider-thumb {
   display: flex;
   gap: 8px;
 }
+.settings-row.disabled,
+.minigames-toggle-box.disabled {
+  opacity: 0.35;
+  pointer-events: none;
+}
 .settings-row button {
   flex: 1;
   padding: 6px;
@@ -2922,4 +2927,50 @@ body.ui-hidden .critic-modifier-badge {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* Банкротство в Turbo */
+.bankruptcy-modal-content {
+  height: auto !important;
+  max-height: 85vh;
+  max-width: 420px;
+}
+
+.bankruptcy-body-text {
+  font-size: 0.9rem;
+  line-height: 1.45;
+  color: var(--text-color);
+  margin: 4px 0 14px 0;
+}
+
+.bankruptcy-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.bankruptcy-btn-primary {
+  flex: 1;
+  min-width: 130px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  border: none;
+  background: linear-gradient(135deg, #689f38, #558b2f);
+  color: #fff;
+  font-weight: 700;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.bankruptcy-btn-secondary {
+  flex: 1;
+  min-width: 130px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  border: 1.5px solid var(--border-color);
+  background: var(--item-bg);
+  color: var(--text-color);
+  font-weight: 700;
+  font-size: 0.85rem;
+  cursor: pointer;
 }
