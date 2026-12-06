@@ -25,6 +25,7 @@ export const state = {
   isSqueezed: false,
   isAddingInProgress: false,
   isPutAwayMode: false,
+  isGamePaused: false,
   currentScreen: localStorage.getItem('burger_current_screen') || 'assembly',
   isBinSelectMode: false,
   selectedGrillIndicesForBin: [],
@@ -41,6 +42,12 @@ export const state = {
   criticCooldownOrdersLeft: 0,
   hooks: {}
 };
+
+export function isGamePaused() {
+  const settingsOpen = Boolean(document.getElementById('settingsModal')?.classList.contains('open'));
+  const tutorialActive = Boolean(document.getElementById('tutorialOverlay')?.classList.contains('active'));
+  return Boolean(state.isGamePaused || settingsOpen || tutorialActive);
+}
 
 export function registerHook(name, fn) {
   state.hooks[name] = fn;
@@ -301,7 +308,6 @@ export function consumeBoardProducePreferClean(itemConfig) {
     return { isDirty: false, isGlowing: false, consumedStockId: itemConfig.cleanUncutId };
   }
 
-  // Приоритет №1: сияющий продукт
   const cleanGlow = state.glowingStock[itemConfig.cleanUncutId] ?? 0;
   if (cleanGlow > 0 && (state.ingredientStock[itemConfig.cleanUncutId] ?? 0) > 0) {
     return consumeStockUnitWithPriority(itemConfig.cleanUncutId);
@@ -314,14 +320,12 @@ export function consumeBoardProducePreferClean(itemConfig) {
     }
   }
 
-  // Приоритет №2: обычный чистый продукт (проверяем, не отмечен ли cleanUncutId как грязный после неудачной мойки)
   const cleanCount = state.ingredientStock[itemConfig.cleanUncutId] ?? 0;
   if (cleanCount > 0) {
     const res = consumeStockUnitWithPriority(itemConfig.cleanUncutId);
     if (res) return res;
   }
 
-  // Приоритет №3: грязный немытый продукт
   if (itemConfig.dirtyUncutId) {
     const dirtyCount = state.ingredientStock[itemConfig.dirtyUncutId] ?? 0;
     if (dirtyCount > 0) {
