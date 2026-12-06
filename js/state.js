@@ -17,7 +17,6 @@ export const state = {
   sinkSlots: [],
   playerMoney: 100.00,
   currentActiveOrder: null,
-  lastOrderName: null,
   timeUntilNextOrder: 120,
   currentTurboTimeLeft: 180,
   dailyQuestsData: null,
@@ -26,8 +25,6 @@ export const state = {
   isSqueezed: false,
   isAddingInProgress: false,
   isPutAwayMode: false,
-  isSettingsPaused: false,
-  settingsPausedAt: null,
   currentScreen: localStorage.getItem('burger_current_screen') || 'assembly',
   isBinSelectMode: false,
   selectedGrillIndicesForBin: [],
@@ -42,8 +39,6 @@ export const state = {
   lastOrderReducedReward: false,
   criticModifierState: { remainingOrders: 0, effect: null },
   criticCooldownOrdersLeft: 0,
-  orderHistoryByMode: { sandbox: [], casual: [], turbo: [] },
-  activityLogByMode: { sandbox: [], casual: [], turbo: [] },
   hooks: {}
 };
 
@@ -55,13 +50,8 @@ export function callHook(name, ...args) {
   return typeof state.hooks[name] === 'function' ? state.hooks[name](...args) : undefined;
 }
 
-export function getModeKey(baseKey, mode = state.currentGameMode) {
-  return `${baseKey}_${mode}`;
-}
-
-export function isSettingsModalOpen() {
-  const sm = document.getElementById('settingsModal');
-  return Boolean(state.isSettingsPaused || (sm && sm.classList.contains('open')));
+export function getModeKey(baseKey) {
+  return `${baseKey}_${state.currentGameMode}`;
 }
 
 export function getDefaultUpgradesLevels() {
@@ -81,7 +71,6 @@ export function sanitizeUpgradesLevels(raw) {
 
 export function saveUpgradesState() {
   localStorage.setItem(getModeKey('burger_upgrades'), JSON.stringify(state.upgradesLevels));
-  recordActivityLog('Upgrade updated', Object.entries(state.upgradesLevels).map(([k, v]) => `${k}: ${v}`).join(', '));
 }
 
 export function getUpgradeLevel(key) {
@@ -137,92 +126,6 @@ export function getTurboBaseDurationSeconds() {
   return 150 + charmBonus;
 }
 
-export function loadLogsForCurrentMode() {
-  const mode = state.currentGameMode;
-  try {
-    state.orderHistoryByMode[mode] = JSON.parse(localStorage.getItem(getModeKey('burger_order_history', mode))) || [];
-  } catch (e) {
-    state.orderHistoryByMode[mode] = [];
-  }
-  try {
-    state.activityLogByMode[mode] = JSON.parse(localStorage.getItem(getModeKey('burger_activity_log', mode))) || [];
-  } catch (e) {
-    state.activityLogByMode[mode] = [];
-  }
-}
-
-function saveOrderHistory(mode = state.currentGameMode) {
-  const list = state.orderHistoryByMode[mode] || [];
-  localStorage.setItem(getModeKey('burger_order_history', mode), JSON.stringify(list.slice(-150)));
-}
-
-function saveActivityLog(mode = state.currentGameMode) {
-  const list = state.activityLogByMode[mode] || [];
-  localStorage.setItem(getModeKey('burger_activity_log', mode), JSON.stringify(list.slice(-250)));
-}
-
-function formatLogTime() {
-  const now = new Date();
-  return now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-}
-
-export function recordOrderHistory(entry, mode = state.currentGameMode) {
-  if (!state.orderHistoryByMode[mode]) state.orderHistoryByMode[mode] = [];
-  const item = {
-    id: `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-    time: entry.time || formatLogTime(),
-    mode,
-    traits: Array.isArray(entry.traits) ? entry.traits : [],
-    orderedBurger: entry.orderedBurger || '',
-    assembledBurger: entry.assembledBurger || '',
-    outcome: entry.outcome || '',
-    details: entry.details || '',
-    moneyDelta: typeof entry.moneyDelta === 'number' ? entry.moneyDelta : 0
-  };
-  state.orderHistoryByMode[mode].unshift(item);
-  saveOrderHistory(mode);
-  callHook('onOrderHistoryUpdated', mode);
-}
-
-export function recordActivityLog(title, details = '', category = 'action', mode = state.currentGameMode) {
-  if (!state.activityLogByMode[mode]) state.activityLogByMode[mode] = [];
-  const item = {
-    id: `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-    time: formatLogTime(),
-    mode,
-    category,
-    title: String(title || ''),
-    details: String(details || '')
-  };
-  state.activityLogByMode[mode].unshift(item);
-  saveActivityLog(mode);
-  callHook('onActivityLogUpdated', mode);
-}
-
-export function deleteOrderHistoryEntry(id, mode = state.currentGameMode) {
-  state.orderHistoryByMode[mode] = (state.orderHistoryByMode[mode] || []).filter(x => x.id !== id);
-  saveOrderHistory(mode);
-  callHook('onOrderHistoryUpdated', mode);
-}
-
-export function clearOrderHistory(mode = state.currentGameMode) {
-  state.orderHistoryByMode[mode] = [];
-  saveOrderHistory(mode);
-  callHook('onOrderHistoryUpdated', mode);
-}
-
-export function deleteActivityLogEntry(id, mode = state.currentGameMode) {
-  state.activityLogByMode[mode] = (state.activityLogByMode[mode] || []).filter(x => x.id !== id);
-  saveActivityLog(mode);
-  callHook('onActivityLogUpdated', mode);
-}
-
-export function clearActivityLog(mode = state.currentGameMode) {
-  state.activityLogByMode[mode] = [];
-  saveActivityLog(mode);
-  callHook('onActivityLogUpdated', mode);
-}
-
 export function loadModeData() {
   state.currentBurger = JSON.parse(localStorage.getItem(getModeKey('saved_burger_stack'))) || [];
   const defaultMoney = state.currentGameMode === 'sandbox' ? 999999 : 100.00;
@@ -251,7 +154,6 @@ export function loadModeData() {
   state.boardSlots = JSON.parse(localStorage.getItem(getModeKey('burger_board_slots'))) || Array(3).fill(null);
   state.sinkSlots = JSON.parse(localStorage.getItem(getModeKey('burger_sink_slots'))) || Array(3).fill(null);
   state.currentActiveOrder = JSON.parse(localStorage.getItem(getModeKey('current_active_order'))) || null;
-  state.lastOrderName = localStorage.getItem(getModeKey('last_order_name')) || null;
 
   state.timeUntilNextOrder = parseInt(localStorage.getItem(getModeKey('time_until_next_order')), 10);
   if (isNaN(state.timeUntilNextOrder)) state.timeUntilNextOrder = 120;
@@ -259,7 +161,6 @@ export function loadModeData() {
   state.dailyQuestsData = JSON.parse(localStorage.getItem(getModeKey('burger_daily_quests'))) || null;
   state.upgradesLevels = sanitizeUpgradesLevels(JSON.parse(localStorage.getItem(getModeKey('burger_upgrades'))));
   syncStationSlotArraysToTargetCount();
-  loadLogsForCurrentMode();
 }
 
 export function saveStock() { localStorage.setItem(getModeKey('burger_ingredient_stock'), JSON.stringify(state.ingredientStock)); }
@@ -334,39 +235,6 @@ export function getAssemblyAvailableStock(itemId) {
   return cookedCount + rawCount;
 }
 
-export function getStockPriorityState(stockId) {
-  if (!stockId) return { status: 'clean', isDirty: false, isGlowing: false };
-  if (state.currentGameMode === 'sandbox') {
-    if ((state.glowingStock[stockId] ?? 0) > 0) return { status: 'shiny', isDirty: false, isGlowing: true };
-    if ((state.dirtyStock[stockId] ?? 0) > 0) return { status: 'dirty', isDirty: true, isGlowing: false };
-    return { status: 'clean', isDirty: false, isGlowing: false };
-  }
-  const total = Math.max(0, parseInt(state.ingredientStock[stockId], 10) || 0);
-  if (total <= 0) return { status: 'clean', isDirty: false, isGlowing: false };
-  const glowCount = Math.min(total, Math.max(0, parseInt(state.glowingStock[stockId], 10) || 0));
-  const dirtyCount = Math.min(total, Math.max(0, parseInt(state.dirtyStock[stockId], 10) || 0));
-  const cleanCount = Math.max(0, total - dirtyCount);
-
-  if (glowCount > 0) {
-    const nonGlowCount = total - glowCount;
-    const isDirty = dirtyCount > nonGlowCount;
-    return { status: 'shiny', isDirty, isGlowing: true };
-  }
-  if (cleanCount > 0) {
-    return { status: 'clean', isDirty: false, isGlowing: false };
-  }
-  return { status: 'dirty', isDirty: true, isGlowing: false };
-}
-
-export function getStockStatusCounts(stockId) {
-  if (!stockId) return { shiny: 0, clean: 0, dirty: 0 };
-  const total = Math.max(0, parseInt(state.ingredientStock[stockId], 10) || 0);
-  const shiny = Math.min(total, Math.max(0, parseInt(state.glowingStock[stockId], 10) || 0));
-  const dirty = Math.min(total, Math.max(0, parseInt(state.dirtyStock[stockId], 10) || 0));
-  const clean = Math.max(0, total - dirty);
-  return { shiny, clean, dirty };
-}
-
 export function consumeStockUnitWithPriority(stockId) {
   if (state.currentGameMode === 'sandbox') {
     const glowAvail = state.glowingStock[stockId] ?? 0;
@@ -433,6 +301,7 @@ export function consumeBoardProducePreferClean(itemConfig) {
     return { isDirty: false, isGlowing: false, consumedStockId: itemConfig.cleanUncutId };
   }
 
+  // Приоритет №1: сияющий продукт
   const cleanGlow = state.glowingStock[itemConfig.cleanUncutId] ?? 0;
   if (cleanGlow > 0 && (state.ingredientStock[itemConfig.cleanUncutId] ?? 0) > 0) {
     return consumeStockUnitWithPriority(itemConfig.cleanUncutId);
@@ -445,12 +314,14 @@ export function consumeBoardProducePreferClean(itemConfig) {
     }
   }
 
+  // Приоритет №2: обычный чистый продукт (проверяем, не отмечен ли cleanUncutId как грязный после неудачной мойки)
   const cleanCount = state.ingredientStock[itemConfig.cleanUncutId] ?? 0;
   if (cleanCount > 0) {
     const res = consumeStockUnitWithPriority(itemConfig.cleanUncutId);
     if (res) return res;
   }
 
+  // Приоритет №3: грязный немытый продукт
   if (itemConfig.dirtyUncutId) {
     const dirtyCount = state.ingredientStock[itemConfig.dirtyUncutId] ?? 0;
     if (dirtyCount > 0) {
@@ -661,8 +532,6 @@ export function showToast(title, desc = '', type = 'success') {
   if (!container) return;
   enforceActiveToastLimit();
 
-  recordActivityLog(title, desc, `toast-${type}`);
-
   const toast = document.createElement('div');
   toast.className = `toast-message ${type}`;
   toast.innerHTML = `
@@ -689,7 +558,6 @@ export function showToast(title, desc = '', type = 'success') {
       if (isRemoved) return;
       isRemoved = true;
       clearTimeout(hideTimeoutId);
-      clearTimeout(fadeTimeoutId);
       const idx = activeToasts.indexOf(controller);
       if (idx !== -1) activeToasts.splice(idx, 1);
       toast.classList.add('hiding');
