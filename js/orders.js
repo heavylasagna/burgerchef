@@ -11,6 +11,7 @@ import {
   state,
   registerHook,
   callHook,
+  isPausedForSettings,
   getModeKey,
   getCurrentSpeed,
   getOrderMultiplier,
@@ -254,7 +255,7 @@ export function startIndecisiveDiceLoop() {
   if (!traits.includes('indecisive') || state.currentActiveOrder.hasChangedOrder) return;
 
   indecisiveDiceInterval = setInterval(() => {
-    if (callHook('isMinigameActive')) return;
+    if (isPausedForSettings() || callHook('isMinigameActive')) return;
     if (!state.currentActiveOrder || !(state.currentActiveOrder.traits || []).includes('indecisive') || state.currentActiveOrder.hasChangedOrder) {
       stopIndecisiveDiceLoop();
       return;
@@ -626,7 +627,7 @@ export function handleSkipOrderClick() {
 }
 
 export function tickOrdersTimer() {
-  if (callHook('isMinigameActive')) return;
+  if (isPausedForSettings() || callHook('isMinigameActive')) return;
 
   const currentSpeed = getCurrentSpeed();
   if (currentSpeed === 'no-orders') return;
