@@ -21,6 +21,7 @@ import {
   getCharmLevel,
   getCharmPenaltyDiscount,
   getTurboBaseDurationSeconds,
+  saveLastOrderName,
   updateMoneyDisplay,
   showToast
 } from './state.js';
@@ -200,16 +201,25 @@ export function updateCriticModifierBadge() {
   });
 }
 
-function pickRandomRecipeForCustomer(requireComplex = false) {
+function getOrderCandidateName(recipe) {
+  return recipe ? (recipe.name || recipe.title || '') : '';
+}
+
+function pickRandomRecipeForCustomer(requireComplex = false, excludedName = null) {
   const unlockedSecret = SECRET_ACHIEVEMENTS.filter(a => state.unlockedAchievements[a.id] && a.ids && a.ids.length > 0);
   const pool = [...REGULAR_RECIPES, ...unlockedSecret];
-  if (requireComplex && pool.length > 0) {
-    const sorted = [...pool].sort((a, b) => b.ids.length - a.ids.length);
+  const filteredPool = excludedName && pool.length > 1
+    ? pool.filter(item => getOrderCandidateName(item) !== excludedName)
+    : pool;
+  const activePool = filteredPool.length > 0 ? filteredPool : pool;
+
+  if (requireComplex && activePool.length > 0) {
+    const sorted = [...activePool].sort((a, b) => b.ids.length - a.ids.length);
     const topCount = Math.max(1, Math.min(3, Math.ceil(sorted.length * 0.35)));
     const topPool = sorted.slice(0, topCount);
     return topPool[Math.floor(Math.random() * topPool.length)];
   }
-  return pool[Math.floor(Math.random() * pool.length)];
+  return activePool[Math.floor(Math.random() * activePool.length)];
 }
 
 function generateCustomerTraitsForOrder() {
@@ -263,11 +273,23 @@ export function startIndecisiveDiceLoop() {
     if (Math.floor(Math.random() * 21) >= 15) {
       state.currentActiveOrder.hasChangedOrder = true;
       stopIndecisiveDiceLoop();
+      const currentName = state.currentActiveOrder.name;
+      const prevName = state.lastOrderName;
       const candidates = [...REGULAR_RECIPES, ...SECRET_ACHIEVEMENTS.filter(a => state.unlockedAchievements[a.id] && a.ids?.length)]
-        .filter(item => (item.name || item.title) !== state.currentActiveOrder.name);
-      const nextRecipe = candidates.length > 0 ? candidates[Math.floor(Math.random() * candidates.length)] : pickRandomRecipeForCustomer(false);
-      state.currentActiveOrder.name = nextRecipe.name || nextRecipe.title;
+        .filter(item => {
+          const n = getOrderCandidateName(item);
+          return n !== currentName && (!prevName || n !== prevName);
+        });
+      const fallbackCandidates = [...REGULAR_RECIPES, ...SECRET_ACHIEVEMENTS.filter(a => state.unlockedAchievements[a.id] && a.ids?.length)]
+        .filter(item => getOrderCandidateName(item) !== currentName);
+      const nextRecipe = candidates.length > 0
+        ? candidates[Math.floor(Math.random() * candidates.length)]
+        : (fallbackCandidates.length > 0
+          ? fallbackCandidates[Math.floor(Math.random() * fallbackCandidates.length)]
+          : pickRandomRecipeForCustomer(false, currentName));
+      state.currentActiveOrder.name = getOrderCandidateName(nextRecipe);
       state.currentActiveOrder.ids = nextRecipe.ids;
+      saveLastOrderName(state.currentActiveOrder.name);
 
       let extraTimeMsg = '';
       if (state.currentGameMode === 'turbo' && Math.random() < 0.50) {
@@ -314,15 +336,18 @@ export function updateOrderWidgetsText(orderName, timerText = '') {
 }
 
 export function triggerRandomOrder() {
+  const excludedOrderName = state.currentActiveOrder?.name || state.lastOrderName || null;
   const traits = generateCustomerTraitsForOrder();
-  const chosen = pickRandomRecipeForCustomer(traits.includes('critic'));
+  const chosen = pickRandomRecipeForCustomer(traits.includes('critic'), excludedOrderName);
+  const chosenName = getOrderCandidateName(chosen);
   state.currentActiveOrder = {
-    name: chosen.name || chosen.title,
+    name: chosenName,
     ids: chosen.ids,
     traits,
     hasChangedOrder: false,
     startedAt: Date.now()
   };
+  saveLastOrderName(chosenName);
   if (state.currentGameMode === 'turbo') state.currentTurboTimeLeft = computeCustomerTurboTimer(traits, chosen.ids.length);
   localStorage.setItem(getModeKey('current_active_order'), JSON.stringify(state.currentActiveOrder));
 
