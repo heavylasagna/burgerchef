@@ -97,7 +97,7 @@ export function resumePausedSfx() {
     if (!audio) continue;
     try {
       const vol = Math.max(0, Math.min(1, Number(sfxVolumeLevel) || 0));
-      if (vol > 0) {
+      if (vol > 0 && !audio.ended) {
         audio.volume = vol;
         const p = audio.play();
         if (p && typeof p.catch === 'function') p.catch(() => {});
@@ -320,10 +320,10 @@ export function updateMusicPlayerUI() {
   const titleEl = getTrackTitleEl();
   const toggleBtn = getPlayPauseBtnEl();
   const track = MUSIC_TRACKS[currentTrackIndex];
-  const displayLabel = formatTrackDisplay(track);
+  const label = formatTrackDisplay(track);
   if (titleEl && track) {
-    titleEl.innerText = displayLabel;
-    titleEl.title = displayLabel;
+    titleEl.innerText = label;
+    titleEl.title = label;
   }
   if (toggleBtn) {
     toggleBtn.innerText = isMusicPlaying ? '⏸' : '▶';
