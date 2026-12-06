@@ -2989,3 +2989,55 @@ body.ui-hidden .critic-modifier-badge {
   font-size: 0.85rem;
   cursor: pointer;
 }
+
+/* --- ACTIVITY & ORDERS LOG MODAL --- */
+.log-entry-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: var(--item-bg);
+  border: 1px solid var(--item-border);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+
+.log-entry-card.status-success {
+  border-color: rgba(129, 199, 132, 0.55);
+}
+
+.log-entry-card.status-error {
+  border-color: rgba(229, 115, 115, 0.55);
+}
+
+.log-entry-card.status-warning {
+  border-color: rgba(255, 179, 0, 0.55);
+}
+
+.log-entry-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.log-entry-time {
+  font-family: monospace;
+  font-size: 0.72rem;
+  opacity: 0.7;
+  white-space: nowrap;
+}
+
+.log-entry-details {
+  font-size: 0.76rem;
+  line-height: 1.38;
+  opacity: 0.9;
+}
+
+.log-empty-state {
+  text-align: center;
+  padding: 28px 12px;
+  font-size: 0.82rem;
+  opacity: 0.65;
+}
