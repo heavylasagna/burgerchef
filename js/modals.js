@@ -119,6 +119,7 @@ function openSettingsModal() {
   const settingsModal = document.getElementById('settingsModal');
   if (!settingsModal || settingsModal.classList.contains('open')) return;
   disablePutAwayIfActive();
+  ensureResetCurrentModeButton();
   updateMinigamesToggleUI();
   state.isGamePaused = true;
   state.pausedAtTimestamp = Date.now();
@@ -715,7 +716,7 @@ export function updateMinigamesToggleUI() {
   toggleBox?.classList.toggle('disabled', isTurbo);
 }
 
-const TURBO_MODE_STORAGE_KEYS = [
+const MODE_STORAGE_KEYS = [
   'saved_burger_stack',
   'burger_money',
   'burger_ingredient_stock',
@@ -734,18 +735,59 @@ const TURBO_MODE_STORAGE_KEYS = [
   'burger_active_minigame'
 ];
 
-function resetTurboModeDataOnly() {
-  TURBO_MODE_STORAGE_KEYS.forEach(baseKey => {
-    localStorage.removeItem(`${baseKey}_turbo`);
+function resetSpecificModeDataOnly(mode) {
+  if (!['sandbox', 'casual', 'turbo'].includes(mode)) return;
+  MODE_STORAGE_KEYS.forEach(baseKey => {
+    localStorage.removeItem(`${baseKey}_${mode}`);
   });
-  state.criticModifierState = { remainingOrders: 0, effect: null };
-  state.criticCooldownOrdersLeft = 0;
-  state.currentActiveOrder = null;
-  state.lastOrderName = null;
-  state.lastOrderReducedReward = false;
-  state.isEating = false;
-  state.isSqueezed = false;
-  state.isPutAwayMode = false;
+  if (state.currentGameMode === mode) {
+    state.criticModifierState = { remainingOrders: 0, effect: null };
+    state.criticCooldownOrdersLeft = 0;
+    state.currentActiveOrder = null;
+    state.lastOrderName = null;
+    state.lastOrderReducedReward = false;
+    state.isEating = false;
+    state.isSqueezed = false;
+    state.isPutAwayMode = false;
+  }
+}
+
+function resetTurboModeDataOnly() {
+  resetSpecificModeDataOnly('turbo');
+}
+
+function handleResetCurrentModeClick() {
+  const mode = state.currentGameMode;
+  const modeLabel = mode.charAt(0).toUpperCase() + mode.slice(1);
+  if (!confirm(`⚠️ Reset all data for ${modeLabel} mode only? Other modes and achievements will not be affected.`)) return;
+
+  playSound(SOUNDS.buttons);
+  abortMinigameOnReset();
+  stopAllStationAudio();
+  resetSpecificModeDataOnly(mode);
+  clearSemiHiddenWidgetsState();
+  applyGameMode(mode);
+  showToast('Mode Data Reset', `Cleared all data for ${modeLabel} mode.`, 'warning');
+}
+
+function ensureResetCurrentModeButton() {
+  let btn = document.getElementById('resetCurrentModeBtn');
+  if (btn) return btn;
+
+  const hardResetBtn = document.getElementById('hardResetBtn');
+  const resetAchBtn = document.getElementById('resetAchievementsBtn');
+  const anchor = hardResetBtn || resetAchBtn;
+  if (!anchor || !anchor.parentNode) return null;
+
+  btn = document.createElement('button');
+  btn.type = 'button';
+  btn.id = 'resetCurrentModeBtn';
+  btn.className = 'btn-outline-danger';
+  btn.textContent = 'Reset Current Mode';
+  btn.addEventListener('click', handleResetCurrentModeClick);
+
+  anchor.parentNode.insertBefore(btn, anchor);
+  return btn;
 }
 
 function ensureBankruptcyModalEl() {
@@ -822,6 +864,7 @@ export function checkTurboBankruptcyIfNeeded() {
 export function applyGameMode(mode) {
   const previousMode = state.currentGameMode;
   state.currentGameMode = mode;
+  document.body.classList.toggle('turbo-mode', mode === 'turbo');
   localStorage.setItem('burger_game_mode', mode);
   loadModeData();
   updateMinigamesToggleUI();
@@ -897,12 +940,13 @@ const tutorialSteps = [
   },
   {
     title: 'Reset & Tutorial',
-    text: 'In the danger zone you can reset achievements or all game progress.',
+    text: 'In the danger zone you can reset achievements, the current mode, or all game progress.',
     screen: 'assembly',
     action: () => {
       if (window.innerWidth > 900) {
         const m = document.getElementById('settingsModal');
         if (m && !m.classList.contains('open')) { m.classList.add('open'); document.body.classList.add('modal-open'); }
+        ensureResetCurrentModeButton();
         document.getElementById('tutorialFinalSection')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }
     },
@@ -1002,6 +1046,8 @@ export function showWelcomeModalIfNeeded() {
 }
 
 export function initModalsAndSettings() {
+  ensureResetCurrentModeButton();
+
   const inventoryModal = document.getElementById('inventoryModal');
   const shopModal = document.getElementById('shopModal');
   const recipesModal = document.getElementById('recipesModal');
@@ -1239,15 +1285,7 @@ export function initModalsAndSettings() {
     stopMusicPlayback();
 
     const modes = ['sandbox', 'casual', 'turbo'];
-    const modeKeys = [
-      'saved_burger_stack', 'burger_money', 'burger_ingredient_stock',
-      'burger_dirty_stock', 'burger_glowing_stock',
-      'burger_grill_slots', 'burger_board_slots', 'burger_sink_slots',
-      'current_active_order', 'burger_last_order_name', 'time_until_next_order', 'burger_daily_quests',
-      'burger_upgrades', 'burger_critic_modifier', 'burger_critic_cooldown',
-      'burger_active_minigame'
-    ];
-    modes.forEach(m => modeKeys.forEach(k => localStorage.removeItem(`${k}_${m}`)));
+    modes.forEach(m => MODE_STORAGE_KEYS.forEach(k => localStorage.removeItem(`${k}_${m}`)));
     ['burger_game_mode', 'burger_mode_speeds', 'burger_current_screen', 'burger_minigames_enabled', 'has_seen_welcome', 'burgerMakerTutorialCompleted', 'pinned_burger', 'burger_sfx_volume', 'burger_music_volume', 'burger_music_track_index', 'burger_music_playing', 'burger_music_position', 'unlocked_achievements', 'seen_achievements_badge'].forEach(k => localStorage.removeItem(k));
 
     clearSemiHiddenWidgetsState();
