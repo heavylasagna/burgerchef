@@ -8,8 +8,14 @@ import {
   showToast,
   appendActivityLog,
   removeLogEntry,
-  clearLogTab
+  clearLogTab,
+  getStatsForMode,
+  getAggregatedAllModesStats
 } from './state.js';
+import {
+  ITEM_NAMES,
+  UPGRADES_CONFIG
+} from './config.js';
 import {
   SOUNDS,
   playSound,
@@ -78,6 +84,13 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;');
 }
 
+function getReadableItemName(id) {
+  if (!id) return 'Unknown';
+  if (ITEM_NAMES[id]) return ITEM_NAMES[id];
+  if (UPGRADES_CONFIG[id]) return UPGRADES_CONFIG[id].name;
+  return id;
+}
+
 function describeClickedElement(target) {
   if (!target || !(target instanceof Element)) return null;
   if (target.closest('#activityLogModal')) return null;
@@ -135,14 +148,105 @@ function formatServedHtmlForLog(entry) {
   return escapeHtml(entry.servedText || 'Nothing');
 }
 
+function renderStatRows(rows) {
+  if (!Array.isArray(rows) || rows.length === 0) {
+    return `<div class="stats-row-item"><span class="stats-row-label" style="opacity:0.6;">None</span><span class="stats-row-value">0</span></div>`;
+  }
+  return rows.map(({ label, value, tone = '' }) => `
+    <div class="stats-row-item">
+      <span class="stats-row-label">${escapeHtml(label)}</span>
+      <span class="stats-row-value ${tone}">${escapeHtml(String(value))}</span>
+    </div>
+  `).join('');
+}
+
+function renderMapStatRows(mapObj) {
+  const entries = Object.entries(mapObj || {})
+    .filter(([, count]) => Number(count) > 0)
+    .sort((a, b) => Number(b[1]) - Number(a[1]));
+
+  return renderStatRows(entries.map(([id, count]) => ({
+    label: getReadableItemName(id),
+    value: `x${count}`
+  })));
+}
+
+function buildStatsHtml(statsObj, headerLabel) {
+  const netProfit = Math.round(((statsObj.moneyEarned || 0) - (statsObj.moneySpent || 0)) * 100) / 100;
+  const totalPurchasedUnits =
+    Object.values(statsObj.purchasedItems || {}).reduce((a, b) => a + (Number(b) || 0), 0) +
+    Object.values(statsObj.purchasedUpgrades || {}).reduce((a, b) => a + (Number(b) || 0), 0);
+  const totalUsedUnits = Object.values(statsObj.usedItems || {}).reduce((a, b) => a + (Number(b) || 0), 0);
+
+  return `
+    <div class="stats-section-card">
+      <div class="stats-section-title">${escapeHtml(headerLabel)} — Orders</div>
+      ${renderStatRows([
+        { label: 'Total orders served', value: statsObj.ordersSubmitted || 0 },
+        { label: 'Correct orders', value: statsObj.ordersCorrect || 0, tone: 'positive' },
+        { label: 'Partially correct orders', value: statsObj.ordersPartial || 0 },
+        { label: 'Wrong orders', value: statsObj.ordersWrong || 0, tone: 'negative' },
+        { label: 'Skipped / timed out orders', value: statsObj.ordersSkipped || 0 }
+      ])}
+    </div>
+
+    <div class="stats-section-card">
+      <div class="stats-section-title">Money, Bonuses & Penalties</div>
+      ${renderStatRows([
+        { label: 'Total money earned', value: `$${(statsObj.moneyEarned || 0).toFixed(2)}`, tone: 'positive' },
+        { label: 'Total money spent', value: `$${(statsObj.moneySpent || 0).toFixed(2)}`, tone: 'negative' },
+        { label: 'Net balance delta', value: `${netProfit >= 0 ? '+' : '-'}$${Math.abs(netProfit).toFixed(2)}`, tone: netProfit >= 0 ? 'positive' : 'negative' },
+        { label: 'Bonuses received (count)', value: statsObj.bonusesCount || 0 },
+        { label: 'Total bonuses earned', value: `$${(statsObj.bonusesTotal || 0).toFixed(2)}`, tone: 'positive' },
+        { label: 'Penalties received (count)', value: statsObj.penaltiesCount || 0 },
+        { label: 'Total penalties paid', value: `$${(statsObj.penaltiesTotal || 0).toFixed(2)}`, tone: 'negative' }
+      ])}
+    </div>
+
+    <div class="stats-section-card">
+      <div class="stats-section-title">Gameplay & Stations</div>
+      ${renderStatRows([
+        { label: 'Layers / burgers placed', value: statsObj.burgersAssembled || 0 },
+        { label: 'Burgers eaten', value: statsObj.burgersEaten || 0 },
+        { label: 'Burgers squeezed', value: statsObj.burgersSqueezed || 0 },
+        { label: 'Burgers cleared / reset', value: statsObj.burgersReset || 0 },
+        { label: 'Items cooked on grill', value: statsObj.itemsCooked || 0 },
+        { label: 'Items cut on board', value: statsObj.itemsCut || 0 },
+        { label: 'Items washed in sink', value: statsObj.itemsWashed || 0 },
+        { label: 'Total items & upgrades bought', value: totalPurchasedUnits },
+        { label: 'Total items used', value: totalUsedUnits }
+      ])}
+    </div>
+
+    <div class="stats-section-card">
+      <div class="stats-section-title">Purchased Upgrades</div>
+      ${renderMapStatRows(statsObj.purchasedUpgrades)}
+    </div>
+
+    <div class="stats-section-card">
+      <div class="stats-section-title">Purchased Items</div>
+      ${renderMapStatRows(statsObj.purchasedItems)}
+    </div>
+
+    <div class="stats-section-card">
+      <div class="stats-section-title">Used Items</div>
+      ${renderMapStatRows(statsObj.usedItems)}
+    </div>
+  `;
+}
+
 function renderActivityLogModal() {
   const body = document.getElementById('activityLogBody');
   const clearBtn = document.getElementById('clearActivityLogBtn');
   const tabOrders = document.getElementById('logTabOrders');
   const tabActivity = document.getElementById('logTabActivity');
+  const tabCurrentStats = document.getElementById('logTabCurrentStats');
+  const tabAllStats = document.getElementById('logTabAllStats');
 
   tabOrders?.classList.toggle('active', activeActivityLogTab === 'orders');
   tabActivity?.classList.toggle('active', activeActivityLogTab === 'activity');
+  tabCurrentStats?.classList.toggle('active', activeActivityLogTab === 'current_stats');
+  tabAllStats?.classList.toggle('active', activeActivityLogTab === 'all_stats');
 
   if (!body) return;
 
@@ -173,7 +277,7 @@ function renderActivityLogModal() {
         </div>
       `;
     }).join('');
-  } else {
+  } else if (activeActivityLogTab === 'activity') {
     const entries = Array.isArray(state.activityLogs) ? state.activityLogs : [];
     if (clearBtn) clearBtn.disabled = entries.length === 0;
 
@@ -191,6 +295,15 @@ function renderActivityLogModal() {
         </div>
       </div>
     `).join('');
+  } else if (activeActivityLogTab === 'current_stats') {
+    if (clearBtn) clearBtn.disabled = false;
+    const modeLabel = state.currentGameMode.charAt(0).toUpperCase() + state.currentGameMode.slice(1);
+    const currentStats = getStatsForMode(state.currentGameMode);
+    body.innerHTML = buildStatsHtml(currentStats, `${modeLabel} mode`);
+  } else if (activeActivityLogTab === 'all_stats') {
+    if (clearBtn) clearBtn.disabled = false;
+    const allStats = getAggregatedAllModesStats();
+    body.innerHTML = buildStatsHtml(allStats, 'All modes');
   }
 }
 
@@ -201,6 +314,8 @@ function initActivityLogModalFeature() {
   const clearBtn = document.getElementById('clearActivityLogBtn');
   const tabOrders = document.getElementById('logTabOrders');
   const tabActivity = document.getElementById('logTabActivity');
+  const tabCurrentStats = document.getElementById('logTabCurrentStats');
+  const tabAllStats = document.getElementById('logTabAllStats');
   const body = document.getElementById('activityLogBody');
 
   openBtn?.addEventListener('click', () => {
@@ -231,9 +346,27 @@ function initActivityLogModalFeature() {
     renderActivityLogModal();
   });
 
+  tabCurrentStats?.addEventListener('click', () => {
+    playSound(SOUNDS.buttons);
+    activeActivityLogTab = 'current_stats';
+    renderActivityLogModal();
+  });
+
+  tabAllStats?.addEventListener('click', () => {
+    playSound(SOUNDS.buttons);
+    activeActivityLogTab = 'all_stats';
+    renderActivityLogModal();
+  });
+
   clearBtn?.addEventListener('click', () => {
-    const tabName = activeActivityLogTab === 'orders' ? 'Orders' : 'Other actions';
-    if (!confirm(`⚠️ Clear all logs in "${tabName}"?`)) return;
+    const tabLabels = {
+      orders: 'Orders',
+      activity: 'Other actions',
+      current_stats: 'Current stats',
+      all_stats: 'All stats'
+    };
+    const tabName = tabLabels[activeActivityLogTab] || 'Logs';
+    if (!confirm(`⚠️ Clear all data in "${tabName}"?`)) return;
     playSound(SOUNDS.buttons);
     clearLogTab(activeActivityLogTab);
     renderActivityLogModal();
@@ -252,6 +385,12 @@ function initActivityLogModalFeature() {
 
   registerHook('onLogsUpdated', () => {
     if (modal?.classList.contains('open')) {
+      renderActivityLogModal();
+    }
+  });
+
+  registerHook('onStatsUpdated', () => {
+    if (modal?.classList.contains('open') && (activeActivityLogTab === 'current_stats' || activeActivityLogTab === 'all_stats')) {
       renderActivityLogModal();
     }
   });
