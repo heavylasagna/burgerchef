@@ -90,6 +90,7 @@ let activeRecipeCategory = 'all';
 let pinnedFadeTimer = null;
 let currentTutorialStep = 0;
 let mobileTutorialInitialScreen = null;
+let bankruptcyModalOpen = false;
 
 function disablePutAwayIfActive() {
   if (state.isPutAwayMode) {
@@ -101,6 +102,16 @@ function resetSearchInputById(inputId) {
   const el = document.getElementById(inputId);
   if (el && el.value !== '') {
     el.value = '';
+  }
+}
+
+function clearSemiHiddenWidgetsState() {
+  document.querySelectorAll('.panel.dimmed, #topOrderWidget.dimmed, #walletWidget.dimmed, #bottomPanel.dimmed').forEach(el => {
+    el.classList.remove('dimmed');
+  });
+  const criticBadge = document.getElementById('criticModifierBadge');
+  if (criticBadge) {
+    criticBadge.classList.remove('semi-transparent');
   }
 }
 
@@ -681,11 +692,131 @@ export function updateSpeedButtonsUI(speed) {
   document.querySelectorAll('.speed-btn').forEach(btn => btn.classList.toggle('active', btn.getAttribute('data-speed') === speed));
 }
 
-export function updateMinigamesToggleUI() {
+function getMinigamesToggleContainer() {
   const onBtn = document.getElementById('minigamesOnBtn');
   const offBtn = document.getElementById('minigamesOffBtn');
+  return onBtn?.closest('.minigames-toggle-box, .settings-row') || offBtn?.closest('.minigames-toggle-box, .settings-row') || null;
+}
+
+export function updateMinigamesToggleUI() {
+  const isTurbo = state.currentGameMode === 'turbo';
+  if (isTurbo && !state.minigamesEnabled) {
+    state.minigamesEnabled = true;
+    localStorage.setItem('burger_minigames_enabled', 'true');
+  }
+  const onBtn = document.getElementById('minigamesOnBtn');
+  const offBtn = document.getElementById('minigamesOffBtn');
+  const toggleBox = getMinigamesToggleContainer();
+
   onBtn?.classList.toggle('active', Boolean(state.minigamesEnabled));
   offBtn?.classList.toggle('active', !state.minigamesEnabled);
+  if (onBtn) onBtn.disabled = isTurbo;
+  if (offBtn) offBtn.disabled = isTurbo;
+  toggleBox?.classList.toggle('disabled', isTurbo);
+}
+
+const TURBO_MODE_STORAGE_KEYS = [
+  'saved_burger_stack',
+  'burger_money',
+  'burger_ingredient_stock',
+  'burger_dirty_stock',
+  'burger_glowing_stock',
+  'burger_grill_slots',
+  'burger_board_slots',
+  'burger_sink_slots',
+  'current_active_order',
+  'burger_last_order_name',
+  'time_until_next_order',
+  'burger_daily_quests',
+  'burger_upgrades',
+  'burger_critic_modifier',
+  'burger_critic_cooldown',
+  'burger_active_minigame'
+];
+
+function resetTurboModeDataOnly() {
+  TURBO_MODE_STORAGE_KEYS.forEach(baseKey => {
+    localStorage.removeItem(`${baseKey}_turbo`);
+  });
+  state.criticModifierState = { remainingOrders: 0, effect: null };
+  state.criticCooldownOrdersLeft = 0;
+  state.currentActiveOrder = null;
+  state.lastOrderName = null;
+  state.lastOrderReducedReward = false;
+  state.isEating = false;
+  state.isSqueezed = false;
+  state.isPutAwayMode = false;
+}
+
+function ensureBankruptcyModalEl() {
+  let modal = document.getElementById('turboBankruptcyModal');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'turboBankruptcyModal';
+    modal.className = 'modal-overlay';
+    modal.innerHTML = `
+      <div class="modal-content bankruptcy-modal-content" role="dialog" aria-modal="true" aria-labelledby="turboBankruptcyTitle">
+        <div class="modal-header">
+          <h3 id="turboBankruptcyTitle">You went bankrupt!</h3>
+        </div>
+        <div class="modal-body" style="flex:0 1 auto; overflow:visible;">
+          <p class="bankruptcy-body-text">Your balance went negative. All data of turbo mode is going to be reset and you will begin again.</p>
+          <div class="bankruptcy-actions">
+            <button type="button" class="bankruptcy-btn-primary" id="turboBankruptcyStartAgainBtn">Start again</button>
+            <button type="button" class="bankruptcy-btn-secondary" id="turboBankruptcyReturnCasualBtn">Return to casual</button>
+          </div>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+
+    document.getElementById('turboBankruptcyStartAgainBtn')?.addEventListener('click', () => {
+      playSound(SOUNDS.buttons);
+      closeBankruptcyModal();
+      abortMinigameOnReset();
+      resetTurboModeDataOnly();
+      applyGameMode('turbo');
+      showToast('Turbo Mode Reset', 'Starting fresh in Turbo mode!', 'warning');
+    });
+
+    document.getElementById('turboBankruptcyReturnCasualBtn')?.addEventListener('click', () => {
+      playSound(SOUNDS.buttons);
+      closeBankruptcyModal();
+      abortMinigameOnReset();
+      applyGameMode('casual');
+      showToast('Switched to Casual', 'Returned to Casual mode.', 'success');
+    });
+  }
+  return modal;
+}
+
+function closeBankruptcyModal() {
+  bankruptcyModalOpen = false;
+  const modal = document.getElementById('turboBankruptcyModal');
+  if (modal) {
+    modal.classList.remove('open');
+  }
+  if (!document.querySelector('.modal-overlay.open')) {
+    document.body.classList.remove('modal-open');
+  }
+  positionMusicToast();
+}
+
+export function checkTurboBankruptcyIfNeeded() {
+  if (bankruptcyModalOpen) return;
+  if (state.currentGameMode !== 'turbo') return;
+  if (typeof state.playerMoney !== 'number' || isNaN(state.playerMoney)) return;
+  if (state.playerMoney <= -300) {
+    bankruptcyModalOpen = true;
+    disablePutAwayIfActive();
+    const modal = ensureBankruptcyModalEl();
+    modal.classList.add('open');
+    document.body.classList.add('modal-open');
+    if (musicToastEl) {
+      musicToastEl.classList.remove('visible');
+      musicToastEl.style.display = 'none';
+    }
+  }
 }
 
 export function applyGameMode(mode) {
@@ -693,6 +824,7 @@ export function applyGameMode(mode) {
   state.currentGameMode = mode;
   localStorage.setItem('burger_game_mode', mode);
   loadModeData();
+  updateMinigamesToggleUI();
 
   document.getElementById('modeSandboxBtn')?.classList.toggle('active', mode === 'sandbox');
   document.getElementById('modeCasualBtn')?.classList.toggle('active', mode === 'casual');
@@ -738,6 +870,8 @@ export function applyGameMode(mode) {
   } else {
     stopIndecisiveDiceLoop();
   }
+
+  checkTurboBankruptcyIfNeeded();
 }
 
 const tutorialSteps = [
@@ -917,6 +1051,10 @@ export function initModalsAndSettings() {
 
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
+    if (bankruptcyModalOpen || document.getElementById('turboBankruptcyModal')?.classList.contains('open')) {
+      e.preventDefault();
+      return;
+    }
     if (document.body.classList.contains('tutorial-active') || document.getElementById('tutorialOverlay')?.classList.contains('active')) {
       return;
     }
@@ -1011,12 +1149,14 @@ export function initModalsAndSettings() {
   });
 
   document.getElementById('minigamesOnBtn')?.addEventListener('click', () => {
+    if (state.currentGameMode === 'turbo') return;
     playSound(SOUNDS.buttons);
     state.minigamesEnabled = true;
     localStorage.setItem('burger_minigames_enabled', 'true');
     updateMinigamesToggleUI();
   });
   document.getElementById('minigamesOffBtn')?.addEventListener('click', () => {
+    if (state.currentGameMode === 'turbo') return;
     playSound(SOUNDS.buttons);
     state.minigamesEnabled = false;
     localStorage.setItem('burger_minigames_enabled', 'false');
@@ -1103,13 +1243,14 @@ export function initModalsAndSettings() {
       'saved_burger_stack', 'burger_money', 'burger_ingredient_stock',
       'burger_dirty_stock', 'burger_glowing_stock',
       'burger_grill_slots', 'burger_board_slots', 'burger_sink_slots',
-      'current_active_order', 'time_until_next_order', 'burger_daily_quests',
+      'current_active_order', 'burger_last_order_name', 'time_until_next_order', 'burger_daily_quests',
       'burger_upgrades', 'burger_critic_modifier', 'burger_critic_cooldown',
       'burger_active_minigame'
     ];
     modes.forEach(m => modeKeys.forEach(k => localStorage.removeItem(`${k}_${m}`)));
     ['burger_game_mode', 'burger_mode_speeds', 'burger_current_screen', 'burger_minigames_enabled', 'has_seen_welcome', 'burgerMakerTutorialCompleted', 'pinned_burger', 'burger_sfx_volume', 'burger_music_volume', 'burger_music_track_index', 'burger_music_playing', 'burger_music_position', 'unlocked_achievements', 'seen_achievements_badge'].forEach(k => localStorage.removeItem(k));
 
+    clearSemiHiddenWidgetsState();
     state.unlockedAchievements = {};
     state.pinnedBurger = null;
     state.currentActiveOrder = null;
@@ -1223,3 +1364,4 @@ export function getActiveTutorialTarget() {
 registerHook('updateShopBalanceHeader', updateShopBalanceHeader);
 registerHook('trackQuestProgress', trackQuestProgress);
 registerHook('checkSpecialCombos', checkSpecialCombos);
+registerHook('checkTurboBankruptcyIfNeeded', checkTurboBankruptcyIfNeeded);
