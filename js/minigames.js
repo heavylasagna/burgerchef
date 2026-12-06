@@ -39,14 +39,14 @@ function saveMinigameState() {
   }
   const {
     type, slotIndex, produceKey, rawId, unwashedId,
-    isDirty, isGlowing, startedAt, pausedAt, durationMs,
+    isDirty, isGlowing, startedAt, pausedAt, durationMs, noTimer,
     clicks, targetClicks, cursorPos, cursorDir, cursorSpeed,
     greenStart, greenEnd, grillStep, grillTotalSteps,
     spots, status, isSuccess
   } = activeMinigame;
   localStorage.setItem(getMinigameStorageKey(), JSON.stringify({
     type, slotIndex, produceKey, rawId, unwashedId,
-    isDirty, isGlowing, startedAt, pausedAt, durationMs,
+    isDirty, isGlowing, startedAt, pausedAt, durationMs, noTimer,
     clicks, targetClicks, cursorPos, cursorDir, cursorSpeed,
     greenStart, greenEnd, grillStep, grillTotalSteps,
     spots, status, isSuccess
@@ -207,12 +207,42 @@ function spawnSinkWaterSplash(containerEl, xPct, yPct) {
   }
 }
 
+function getGrillDifficultyConfig() {
+  if (state.currentGameMode === 'sandbox') {
+    return {
+      widths: [34, 26, 18],
+      speeds: [72, 105, 140]
+    };
+  }
+  if (state.currentGameMode === 'turbo') {
+    return {
+      widths: [16, 11, 7],
+      speeds: [145, 195, 245]
+    };
+  }
+  return {
+    widths: [24, 17, 11],
+    speeds: [92, 128, 165]
+  };
+}
+
+function getBoardAndSinkDurationMs() {
+  if (state.currentGameMode === 'sandbox') {
+    return { durationMs: 0, noTimer: true };
+  }
+  if (state.currentGameMode === 'turbo') {
+    return { durationMs: 4000, noTimer: false };
+  }
+  return { durationMs: 8000, noTimer: false };
+}
+
 function getGrillStageParams(stepIndex) {
-  const widths = [24, 17, 11];
-  const speeds = [105, 145, 185];
+  const { widths, speeds } = getGrillDifficultyConfig();
   const idx = Math.max(0, Math.min(2, stepIndex));
   const width = widths[idx];
-  const start = 15 + Math.floor(Math.random() * (85 - width - 15));
+  const minStart = 12;
+  const maxStart = Math.max(minStart + 1, 88 - width);
+  const start = minStart + Math.floor(Math.random() * (maxStart - minStart + 1));
   return {
     greenStart: start,
     greenEnd: start + width,
@@ -464,11 +494,13 @@ function buildBoardMinigameUI(overlay, mg) {
   const imgSrc = cfg ? cfg.rawImage : '';
   const glowClass = mg.isGlowing ? 'orange-glow-item' : '';
   const dirtyClass = mg.isDirty ? 'unwashed-filter' : '';
+  const hasTimer = !mg.noTimer && Number(mg.durationMs) > 0;
+  const initialTimerText = hasTimer ? `${((mg.durationMs || 8000) / 1000).toFixed(2)}s` : '∞';
 
   overlay.innerHTML = `
     <div class="mg-window mg-theme-board" role="dialog" aria-modal="true">
       <div class="mg-header mg-header-centered">
-        <span class="mg-timer" id="mgBoardTimer">5.00s</span>
+        <span class="mg-timer" id="mgBoardTimer">${initialTimerText}</span>
       </div>
       <div class="mg-progress-row">
         <div class="mg-progress-track">
@@ -525,6 +557,8 @@ function buildBoardMinigameUI(overlay, mg) {
   };
   window.addEventListener('keydown', keydownHandler, true);
 
+  if (!hasTimer) return;
+
   const loop = () => {
     if (!activeMinigame || activeMinigame.status !== 'playing') return;
     if (isPausedForSettings()) {
@@ -552,6 +586,8 @@ function buildBoardMinigameUI(overlay, mg) {
 function buildSinkMinigameUI(overlay, mg) {
   const cfg = SINK_WASHABLE_ITEMS[mg.unwashedId];
   const imgSrc = cfg ? cfg.rawImage : '';
+  const hasTimer = !mg.noTimer && Number(mg.durationMs) > 0;
+  const initialTimerText = hasTimer ? `${((mg.durationMs || 8000) / 1000).toFixed(1)}s` : '∞';
 
   const spotsHtml = mg.spots.map((sp, idx) => `
     <div class="mg-dirt-spot" data-spot-idx="${idx}" style="left:${sp.x}%; top:${sp.y}%; width:${sp.radius * 2}px; height:${sp.radius * 2}px; opacity:${sp.hp}; transform: translate(-50%, -50%) scale(${0.35 + sp.hp * 0.65});"></div>
@@ -560,7 +596,7 @@ function buildSinkMinigameUI(overlay, mg) {
   overlay.innerHTML = `
     <div class="mg-window mg-theme-sink" role="dialog" aria-modal="true">
       <div class="mg-header mg-header-centered">
-        <span class="mg-timer" id="mgSinkTimer">10.0s</span>
+        <span class="mg-timer" id="mgSinkTimer">${initialTimerText}</span>
       </div>
       <div class="mg-progress-row">
         <div class="mg-progress-track">
@@ -680,6 +716,8 @@ function buildSinkMinigameUI(overlay, mg) {
   };
   window.addEventListener('keydown', keydownHandler, true);
 
+  if (!hasTimer) return;
+
   const loop = () => {
     if (!activeMinigame || activeMinigame.status !== 'playing') return;
     if (isPausedForSettings()) {
@@ -750,6 +788,7 @@ export function tryStartStationMinigame(type, slotIndex) {
       isGlowing: Boolean(slot.isGlowing),
       startedAt: Date.now(),
       durationMs: GLOBAL_TIMEOUT_MS,
+      noTimer: false,
       cursorPos: 0,
       cursorDir: 1,
       cursorSpeed: stage0.speed,
@@ -767,6 +806,7 @@ export function tryStartStationMinigame(type, slotIndex) {
     const slot = state.boardSlots[slotIndex];
     if (!slot) return false;
     const randomTargetClicks = 7 + Math.floor(Math.random() * 5);
+    const { durationMs, noTimer } = getBoardAndSinkDurationMs();
     mountMinigame({
       type: 'board',
       slotIndex,
@@ -774,7 +814,8 @@ export function tryStartStationMinigame(type, slotIndex) {
       isDirty: Boolean(slot.isDirty),
       isGlowing: Boolean(slot.isGlowing),
       startedAt: Date.now(),
-      durationMs: 5000,
+      durationMs,
+      noTimer,
       clicks: 0,
       targetClicks: randomTargetClicks,
       status: 'playing',
@@ -786,6 +827,7 @@ export function tryStartStationMinigame(type, slotIndex) {
   if (type === 'sink') {
     const slot = state.sinkSlots[slotIndex];
     if (!slot) return false;
+    const { durationMs, noTimer } = getBoardAndSinkDurationMs();
     const spotsCount = 5;
     const spots = [];
     for (let i = 0; i < spotsCount; i++) {
@@ -803,7 +845,8 @@ export function tryStartStationMinigame(type, slotIndex) {
       isDirty: true,
       isGlowing: false,
       startedAt: Date.now(),
-      durationMs: 10000,
+      durationMs,
+      noTimer,
       spots,
       status: 'playing',
       isSuccess: false
