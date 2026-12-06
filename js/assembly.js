@@ -1,19 +1,17 @@
 import {
-  ITEM_NAMES,
+  MAX_INGREDIENTS,
   ITEM_IMAGES,
   ITEM_PRICES,
-  SAUCE_IDS,
-  ASSEMBLY_CATEGORIES,
+  INGREDIENTS,
+  SAUCES,
   ASSEMBLY_RAW_FALLBACK,
   RAW_TO_COOKED_RECIPE_ITEM,
-  RAW_ITEM_IMAGES,
-  SQUEEZE_OFFSETS
+  RAW_ITEM_IMAGES
 } from './config.js';
 import {
   state,
   registerHook,
   callHook,
-  isGamePaused,
   getModeKey,
   getTargetSlotCount,
   syncStationSlotArraysToTargetCount,
@@ -30,6 +28,29 @@ import {
 import { SOUNDS, playSound, positionMusicToast } from './audio.js';
 import { updateCriticModifierBadge } from './orders.js';
 
+const ITEM_NAMES = {};
+INGREDIENTS.forEach(i => { ITEM_NAMES[i.id] = i.name; });
+SAUCES.forEach(s => { ITEM_NAMES[s.id] = s.name; });
+
+const SAUCE_IDS = SAUCES.map(s => s.id);
+
+const ASSEMBLY_CATEGORIES = [
+  { id: 'all', name: 'All', items: [] },
+  { id: 'bread', name: 'Bread', items: INGREDIENTS.filter(i => i.category === 'bread').map(i => i.id) },
+  { id: 'patty', name: 'Patty', items: INGREDIENTS.filter(i => i.category === 'patty').map(i => i.id) },
+  { id: 'vegetables', name: 'Vegetables', items: INGREDIENTS.filter(i => i.category === 'vegetables').map(i => i.id) },
+  { id: 'protein', name: 'Protein', items: INGREDIENTS.filter(i => i.category === 'protein').map(i => i.id) }
+];
+
+const SQUEEZE_OFFSETS = {
+  'top-bun': 4,
+  'bottom-bun': 4,
+  'beef-patty': 6,
+  'chicken-patty': 6,
+  'fish-patty': 6,
+  'cheese': 5
+};
+
 let selectedAssemblyCategory = 'all';
 let isUiHidden = false;
 let isMobileOrderActive = false;
@@ -45,9 +66,9 @@ export function setPutAwayMode(enabled, silent = false) {
     playSound(SOUNDS.buttons);
   }
   updateActionButtonsVisibility();
-  if (state.currentScreen === 'grill') renderGrill();
-  else if (state.currentScreen === 'board') renderBoard();
-  else if (state.currentScreen === 'sink') renderSink();
+  if (state.currentScreen === 'grill') callHook('renderGrill');
+  else if (state.currentScreen === 'board') callHook('renderBoard');
+  else if (state.currentScreen === 'sink') callHook('renderSink');
 }
 
 export function togglePutAwayMode() {
@@ -86,13 +107,13 @@ export function handlePutAwaySlotClick(index) {
   arr[index] = null;
   if (state.currentScreen === 'grill') {
     callHook('saveGrillState');
-    renderGrill();
+    callHook('renderGrill');
   } else if (state.currentScreen === 'board') {
     callHook('saveBoardState');
-    renderBoard();
+    callHook('renderBoard');
   } else if (state.currentScreen === 'sink') {
     callHook('saveSinkState');
-    renderSink();
+    callHook('renderSink');
   }
 
   renderIngredientsMenu();
@@ -338,12 +359,12 @@ export function renderSauces() {
   const renderToGroup = (container) => {
     if (!container) return;
     container.innerHTML = '';
-    SAUCE_IDS.forEach(id => {
+    SAUCES.forEach(s => {
       const chip = document.createElement('div');
       chip.className = 'sauce-chip';
-      chip.id = `sauce-${id}`;
-      chip.innerText = ITEM_NAMES[id];
-      chip.onclick = () => addSauce(id);
+      chip.id = `sauce-${s.id}`;
+      chip.innerText = s.name;
+      chip.onclick = () => addSauce(s.id);
       container.appendChild(chip);
     });
   };
@@ -366,10 +387,10 @@ export function renderIngredientsMenu() {
   menu.parentElement.insertBefore(getCategoryTabsHtml('setAssemblyCategory', selectedAssemblyCategory), menu);
 
   menu.innerHTML = '';
-  const allItems = Object.keys(ITEM_NAMES).filter(id => !SAUCE_IDS.includes(id) && !id.startsWith('raw-') && !id.startsWith('uncut-') && !id.startsWith('unwashed-'));
-  const filteredItems = allItems.filter(id => matchesCategory(id, selectedAssemblyCategory));
+  const filteredItems = INGREDIENTS.filter(item => matchesCategory(item.id, selectedAssemblyCategory));
 
-  filteredItems.forEach(id => {
+  filteredItems.forEach(item => {
+    const id = item.id;
     const rawId = ASSEMBLY_RAW_FALLBACK[id];
     const cleanCooked = Math.max(0, (state.ingredientStock[id] ?? 0) - (state.dirtyStock[id] ?? 0));
     const dirtyCooked = state.dirtyStock[id] ?? 0;
@@ -384,8 +405,8 @@ export function renderIngredientsMenu() {
 
     const img = document.createElement('img');
     const useRawPreview = (state.ingredientStock[id] ?? 0) <= 0 && rawId && (state.ingredientStock[rawId] ?? 0) > 0;
-    img.src = useRawPreview ? (RAW_ITEM_IMAGES[rawId] || ITEM_IMAGES[id]) : ITEM_IMAGES[id];
-    img.alt = ITEM_NAMES[id];
+    img.src = useRawPreview ? (RAW_ITEM_IMAGES[rawId] || item.image || ITEM_IMAGES[id]) : (item.image || ITEM_IMAGES[id]);
+    img.alt = item.name;
 
     const isItemDirty = (state.ingredientStock[id] ?? 0) > 0
       ? ((state.dirtyStock[id] ?? 0) >= (state.ingredientStock[id] ?? 0))
@@ -397,7 +418,7 @@ export function renderIngredientsMenu() {
 
     const nameSpan = document.createElement('span');
     nameSpan.className = 'ingredient-name';
-    nameSpan.innerText = ITEM_NAMES[id];
+    nameSpan.innerText = item.name;
 
     const infoRow = document.createElement('div');
     infoRow.className = 'ingredient-info-row';
@@ -440,12 +461,12 @@ export function renderIngredientsMenu() {
 
 export function addIngredient(id) {
   if (state.isEating || state.isAddingInProgress) return;
-  if (state.currentBurger.length >= 30) { showLimitWarning(); return; }
+  if (state.currentBurger.length >= MAX_INGREDIENTS) { showLimitWarning(); return; }
 
   const consumed = consumeAssemblyIngredient(id);
   if (!consumed) {
     playSound(SOUNDS.wrongOrder);
-    showToast(`No ${ITEM_NAMES[id]} left!`, 'Buy more in the Shop', 'error');
+    showToast(`No ${ITEM_NAMES[id] || id} left!`, 'Buy more in the Shop', 'error');
     return;
   }
 
@@ -453,7 +474,7 @@ export function addIngredient(id) {
   const imgUrl = resolveLayerDisplayImage(id, ITEM_IMAGES[id], consumed.isRaw, consumed.rawId);
   const displayName = consumed.isRaw && consumed.rawId && ITEM_NAMES[consumed.rawId]
     ? ITEM_NAMES[consumed.rawId]
-    : ITEM_NAMES[id];
+    : (ITEM_NAMES[id] || id);
 
   state.currentBurger.push({
     id,
@@ -478,13 +499,13 @@ export function addIngredient(id) {
 
 export function addSauce(id) {
   if (state.isEating || state.isAddingInProgress) return;
-  if (state.currentBurger.length >= 30) { showLimitWarning(); return; }
+  if (state.currentBurger.length >= MAX_INGREDIENTS) { showLimitWarning(); return; }
 
   if (state.currentGameMode !== 'sandbox') {
     const consumed = consumeStockUnitWithPriority(id);
     if (!consumed) {
       playSound(SOUNDS.wrongOrder);
-      showToast(`No ${ITEM_NAMES[id]} left!`, 'Buy more in the Shop', 'error');
+      showToast(`No ${ITEM_NAMES[id] || id} left!`, 'Buy more in the Shop', 'error');
       return;
     }
   } else {
@@ -498,7 +519,7 @@ export function addSauce(id) {
   state.currentBurger.push({
     id,
     stockKey: id,
-    name: ITEM_NAMES[id],
+    name: ITEM_NAMES[id] || id,
     image: ITEM_IMAGES[id],
     isSauce: true,
     isRaw: false,
@@ -550,7 +571,7 @@ export function updateBurgerDisplay(isNew = false) {
   const layersTitle = document.getElementById('layersTitle');
   if (!stack || !layersList || !layersTitle) return;
 
-  layersTitle.innerText = `Layers (${state.currentBurger.length}/30)`;
+  layersTitle.innerText = `Layers (${state.currentBurger.length}/${MAX_INGREDIENTS})`;
   stack.innerHTML = '';
   layersList.innerHTML = '';
 
