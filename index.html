@@ -200,6 +200,11 @@
           </div>
         </div>
 
+        <div class="settings-group" id="activityLogSettingsGroup">
+          <label>Activity Log</label>
+          <button type="button" class="btn-action" id="openActivityLogBtn" style="width: 100%;">Open Activity Log</button>
+        </div>
+
         <div id="tutorialFinalSection" style="display: flex; flex-direction: column; gap: 6px;">
           <button class="btn-action" id="openTutorialFromSettingsBtn" style="width: 100%;">See the tutorial</button>
 
@@ -213,6 +218,23 @@
         </div>
 
       </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="activityLogModal">
+    <div class="modal-content wide">
+      <div class="modal-header">
+        <h3>Activity Log</h3>
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <button type="button" class="btn-outline-danger" id="clearActivityLogBtn" style="width: auto; padding: 5px 10px; font-size: 0.75rem;">Clear</button>
+          <button type="button" class="close-modal" id="closeActivityLogModal">✕</button>
+        </div>
+      </div>
+      <div class="recipe-tabs" id="activityLogTabs">
+        <div class="recipe-tab active" data-log-tab="orders" id="logTabOrders">Orders</div>
+        <div class="recipe-tab" data-log-tab="activity" id="logTabActivity">Activity &amp; Toasts</div>
+      </div>
+      <div class="modal-body" id="activityLogBody"></div>
     </div>
   </div>
 
