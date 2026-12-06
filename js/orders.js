@@ -313,7 +313,7 @@ window.openCustomerTraitsModal = function (e) {
   const modal = document.getElementById('customerTraitsModal');
   const title = document.getElementById('customerTraitsModalTitle');
   const body = document.getElementById('customerTraitsModalBody');
-  if (title) title.innerText = 'Customer Traits';
+  if (title) title.innerText = 'Customer traits';
   if (body) {
     body.innerHTML = state.currentActiveOrder.traits.map(traitId => {
       const t = CUSTOMER_TRAITS[traitId];
