@@ -1,4 +1,4 @@
-import { state, callHook, isGamePaused } from './state.js';
+import { state, callHook, isPausedForSettings } from './state.js';
 
 function safeAudio(path) {
   try {
@@ -51,7 +51,15 @@ export const MUSIC_TRACKS = [
 
 export function formatTrackDisplay(track) {
   if (!track) return '';
-  return track.artist ? `${track.title} – ${track.artist}` : track.title;
+  const title = (track.title || '').trim();
+  const artist = (track.artist || '').trim();
+  if (artist && title) {
+    if (title.includes('–') || title.includes('—') || title.toLowerCase().includes(artist.toLowerCase())) {
+      return title;
+    }
+    return `${title} – ${artist}`;
+  }
+  return title || artist;
 }
 
 export let sfxVolumeLevel = (() => {
@@ -74,41 +82,9 @@ export function setMusicVolumeLevel(val) {
   if (musicAudio) musicAudio.volume = musicVolumeLevel;
 }
 
-const pausedSfxList = [];
-
-export function pauseAllActiveSfx() {
-  Object.values(SOUNDS).forEach(audio => {
-    if (!audio) return;
-    try {
-      if (!audio.paused && !audio.ended) {
-        audio.pause();
-        if (!pausedSfxList.includes(audio)) {
-          pausedSfxList.push(audio);
-        }
-      }
-    } catch (e) {}
-  });
-}
-
-export function resumePausedSfx() {
-  if (isGamePaused()) return;
-  while (pausedSfxList.length > 0) {
-    const audio = pausedSfxList.shift();
-    if (!audio) continue;
-    try {
-      const vol = Math.max(0, Math.min(1, Number(sfxVolumeLevel) || 0));
-      if (vol > 0 && !audio.ended) {
-        audio.volume = vol;
-        const p = audio.play();
-        if (p && typeof p.catch === 'function') p.catch(() => {});
-      }
-    } catch (e) {}
-  }
-}
-
-export function playSound(audio, allowDuringPause = false) {
+export function playSound(audio) {
   if (!audio) return;
-  if (isGamePaused() && !allowDuringPause) return;
+  if (isPausedForSettings()) return;
   try {
     const vol = Math.max(0, Math.min(1, Number(sfxVolumeLevel) || 0));
     if (vol <= 0) return;
@@ -125,11 +101,19 @@ export function playSound(audio, allowDuringPause = false) {
 export function stopSound(audio) {
   if (!audio) return;
   try {
-    const idx = pausedSfxList.indexOf(audio);
-    if (idx !== -1) pausedSfxList.splice(idx, 1);
     audio.pause();
     audio.currentTime = 0;
   } catch (e) {}
+}
+
+export function pauseAllSfxExceptMusic() {
+  Object.values(SOUNDS).forEach(snd => {
+    if (!snd) return;
+    try {
+      snd.pause();
+    } catch (e) {}
+  });
+  callHook('stopAllStationAudio');
 }
 
 export let currentTrackIndex = (() => {
@@ -184,7 +168,7 @@ export function positionMusicToast() {
     whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis'
   });
 
-  if (document.body.classList.contains('ui-hidden')) {
+  if (document.body.classList.contains('ui-hidden') || isSettingsOpen()) {
     musicToastEl.style.display = 'none';
     return;
   }
@@ -265,14 +249,11 @@ export function ensureMusicToastEl() {
   return musicToastEl;
 }
 
-export function showMusicToast(trackOrTitle, statusPrefix = '🎵 Now playing') {
+export function showMusicToast(trackTitle, statusPrefix = '🎵 Now playing') {
   if (isSettingsOpen()) return;
   const toast = ensureMusicToastEl();
   if (!toast) return;
-  const displayTitle = typeof trackOrTitle === 'object' && trackOrTitle !== null
-    ? formatTrackDisplay(trackOrTitle)
-    : trackOrTitle;
-  toast.innerText = `${statusPrefix}: ${displayTitle}`;
+  toast.innerText = `${statusPrefix}: ${trackTitle}`;
   positionMusicToast();
   toast.classList.add('visible');
   if (musicToastTimer) clearTimeout(musicToastTimer);
@@ -297,11 +278,12 @@ function bindUnlockMusicOnFirstInteraction() {
     if (localStorage.getItem('burger_music_playing') === 'false') return;
     const track = MUSIC_TRACKS[currentTrackIndex];
     if (!track) return;
+    const label = formatTrackDisplay(track);
     if (!musicAudio || !musicAudio.src) {
       loadMusicTrack(currentTrackIndex, true, !isSettingsOpen(), savedMusicPosition);
     } else {
       applyPendingSeekIfReady();
-      executePlayNow(track, !isSettingsOpen(), '🎵 Now playing');
+      executePlayNow(track, !isSettingsOpen(), '🎵 Now playing', label);
     }
   };
   window.addEventListener('pointerdown', unlockHandlerRef, { capture: true, once: true });
@@ -320,8 +302,8 @@ export function updateMusicPlayerUI() {
   const titleEl = getTrackTitleEl();
   const toggleBtn = getPlayPauseBtnEl();
   const track = MUSIC_TRACKS[currentTrackIndex];
-  const label = formatTrackDisplay(track);
   if (titleEl && track) {
+    const label = formatTrackDisplay(track);
     titleEl.innerText = label;
     titleEl.title = label;
   }
@@ -355,12 +337,13 @@ function applyPendingSeekIfReady() {
   }
 }
 
-function executePlayNow(track, showToastNotify, toastPrefix = '🎵 Now playing') {
+function executePlayNow(track, showToastNotify, toastPrefix = '🎵 Now playing', displayLabel = null) {
   if (!musicAudio || !track) return;
   if (readyPlayTimeout) { clearTimeout(readyPlayTimeout); readyPlayTimeout = null; }
   pendingPlayOnReady = false;
   applyPendingSeekIfReady();
   musicAudio.volume = musicVolumeLevel;
+  const label = displayLabel || formatTrackDisplay(track);
 
   let playPromise;
   try { playPromise = musicAudio.play(); } catch (e) {
@@ -377,7 +360,7 @@ function executePlayNow(track, showToastNotify, toastPrefix = '🎵 Now playing'
       isMusicPlaying = true;
       localStorage.setItem('burger_music_playing', 'true');
       updateMusicPlayerUI();
-      if (showToastNotify && !isSettingsOpen()) showMusicToast(track, toastPrefix);
+      if (showToastNotify && !isSettingsOpen()) showMusicToast(label, toastPrefix);
     }).catch((err) => {
       if (!err || err.name === 'NotAllowedError' || err.name === 'AbortError') {
         isMusicPlaying = true;
@@ -396,7 +379,7 @@ function executePlayNow(track, showToastNotify, toastPrefix = '🎵 Now playing'
     isMusicPlaying = true;
     localStorage.setItem('burger_music_playing', 'true');
     updateMusicPlayerUI();
-    if (showToastNotify && !isSettingsOpen()) showMusicToast(track, toastPrefix);
+    if (showToastNotify && !isSettingsOpen()) showMusicToast(label, toastPrefix);
   }
 }
 
@@ -405,7 +388,7 @@ function startMusicPlay(track, showToastNotify, toastPrefix = '🎵 Now playing'
   musicAudio.volume = musicVolumeLevel;
   if (pendingSeekTime !== null && pendingSeekTime > 0 && musicAudio.readyState >= 1) applyPendingSeekIfReady();
   if (musicAudio.readyState >= 2 && pendingSeekTime === null) {
-    executePlayNow(track, showToastNotify, toastPrefix);
+    executePlayNow(track, showToastNotify, toastPrefix, formatTrackDisplay(track));
     return;
   }
   pendingPlayOnReady = true;
@@ -417,7 +400,7 @@ function startMusicPlay(track, showToastNotify, toastPrefix = '🎵 Now playing'
       const shouldNotify = pendingToastOnPlay;
       const prefix = pendingToastPrefix;
       pendingPlayOnReady = false;
-      executePlayNow(track, shouldNotify, prefix);
+      executePlayNow(track, shouldNotify, prefix, formatTrackDisplay(track));
     }
   }, 450);
   try { musicAudio.load(); } catch (e) {}
@@ -436,7 +419,7 @@ function ensureMusicAudioInstance() {
         const shouldNotify = pendingToastOnPlay;
         const prefix = pendingToastPrefix;
         pendingPlayOnReady = false;
-        if (track) executePlayNow(track, shouldNotify, prefix);
+        if (track) executePlayNow(track, shouldNotify, prefix, formatTrackDisplay(track));
       }
     };
 
@@ -502,6 +485,7 @@ export function loadMusicTrack(index, autoPlay = false, showToastNotify = false,
 
 export function toggleMusicPlayback(showToastNotify = true) {
   const track = MUSIC_TRACKS[currentTrackIndex];
+  const label = formatTrackDisplay(track);
   if (!musicAudio || !musicAudio.src) {
     loadMusicTrack(currentTrackIndex, true, showToastNotify && !isSettingsOpen(), savedMusicPosition);
     return;
@@ -514,19 +498,19 @@ export function toggleMusicPlayback(showToastNotify = true) {
     isMusicPlaying = false;
     localStorage.setItem('burger_music_playing', 'false');
     updateMusicPlayerUI();
-    if (showToastNotify && track && !isSettingsOpen()) showMusicToast(track, '⏸ Paused');
+    if (showToastNotify && track && !isSettingsOpen()) showMusicToast(label, '⏸ Paused');
   } else {
     startMusicPlay(track, showToastNotify && !isSettingsOpen(), '🎵 Now playing');
   }
 }
 
 export function prevMusicTrack() {
-  playSound(SOUNDS.buttons, true);
+  playSound(SOUNDS.buttons);
   loadMusicTrack(currentTrackIndex - 1, true, !isSettingsOpen(), 0);
 }
 
 export function nextMusicTrack() {
-  playSound(SOUNDS.buttons, true);
+  playSound(SOUNDS.buttons);
   loadMusicTrack(currentTrackIndex + 1, true, !isSettingsOpen(), 0);
 }
 
