@@ -192,14 +192,8 @@ body.tutorial-active {
   padding: 4px 8px;
   border-radius: 10px;
   border: 1px solid var(--item-border);
-  transition: background 0.3s ease, border-color 0.3s ease, transform 0.2s ease, opacity 0.2s ease;
+  transition: background 0.3s ease, border-color 0.3s ease;
   flex-shrink: 0;
-  animation: layerPopIn 0.24s cubic-bezier(0.22, 1.25, 0.36, 1);
-}
-
-@keyframes layerPopIn {
-  0% { opacity: 0; transform: translateY(-8px) scale(0.95); }
-  100% { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 .layer-preview {
@@ -226,16 +220,11 @@ body.tutorial-active {
   justify-content: center;
   font-size: 0.7rem;
   font-weight: bold;
-  transition: background 0.15s, color 0.15s, transform 0.1s;
 }
 
 .btn-control:hover:not(:disabled) {
   background: var(--accent-color);
   color: #fff;
-}
-
-.btn-control:active:not(:disabled) {
-  transform: scale(0.88);
 }
 
 .btn-control.delete:hover {
@@ -322,18 +311,17 @@ body.tutorial-active {
 }
 
 .burger-layer-img.new-layer {
-  animation: smoothSpringDropIn 0.4s cubic-bezier(0.22, 1.38, 0.36, 1) forwards;
+  animation: smoothDropIn 0.35s ease-out forwards;
 }
 
-@keyframes smoothSpringDropIn {
-  0% { opacity: 0; transform: translateY(-24px) scale(0.9); }
-  65% { opacity: 1; transform: translateY(3px) scale(1.05); }
-  100% { opacity: 1; transform: translateY(0) scale(1); }
+@keyframes smoothDropIn {
+  0% { opacity: 0; transform: translateY(-20px); }
+  100% { opacity: 1; transform: translateY(0); }
 }
 
 .limit-warning {
   position: absolute;
-  top: 78px;
+  top: 55px;
   background: #d32f2f;
   color: #fff;
   padding: 5px 12px;
@@ -365,9 +353,8 @@ body.tutorial-active {
   align-items: center;
   gap: 6px;
   cursor: pointer;
-  transition: opacity 0.3s ease, background 0.3s ease, color 0.3s ease, transform 0.12s ease;
+  transition: opacity 0.3s ease, background 0.3s ease, color 0.3s ease;
 }
-.wallet-widget:active { transform: scale(0.95); }
 .wallet-widget.hidden { display: none !important; }
 .wallet-widget.dimmed { opacity: 0.25 !important; }
 #walletBadge { font-weight: bold; }
@@ -510,24 +497,8 @@ body.tutorial-active {
   cursor: pointer;
   filter: none !important;
   isolation: isolate;
-  animation: orderCardEnter 0.28s cubic-bezier(0.22, 1, 0.36, 1);
-  transition: opacity 0.3s ease, background 0.3s ease, color 0.3s ease, transform 0.2s ease;
+  transition: opacity 0.3s ease, background 0.3s ease, color 0.3s ease;
 }
-
-@keyframes orderCardEnter {
-  0% { opacity: 0; transform: translateX(-50%) translateY(-10px) scale(0.96); }
-  100% { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
-}
-
-.top-order-widget.leaving {
-  animation: orderCardLeave 0.22s ease-in forwards;
-}
-
-@keyframes orderCardLeave {
-  0% { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
-  100% { opacity: 0; transform: translateX(-50%) translateY(-10px) scale(0.96); }
-}
-
 .top-order-widget.hidden { display: none !important; }
 .top-order-widget.dimmed { opacity: 0.25 !important; }
 .top-order-widget span { color: var(--accent-color); font-weight: bold; }
@@ -549,7 +520,7 @@ body.ui-hidden .top-order-widget {
   font-size: 0.85rem;
   cursor: pointer;
   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.2);
-  transition: transform 0.14s, opacity 0.2s, background 0.2s, color 0.2s, border-color 0.2s;
+  transition: transform 0.15s, opacity 0.2s, background 0.2s, color 0.2s, border-color 0.2s;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -559,7 +530,7 @@ body.ui-hidden .top-order-widget {
   transform: scale(1.05);
 }
 .btn-floating-serve:active {
-  transform: scale(0.92);
+  transform: scale(0.95);
 }
 .btn-floating-serve.active {
   background: var(--accent-color);
@@ -580,10 +551,9 @@ body.ui-hidden .top-order-widget {
   border-radius: 16px;
 }
 
-/* Тосты сдвинуты ниже виджета заказов и бейджа критика */
 .toast-container {
   position: fixed;
-  top: 66px;
+  top: 16px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 30000;
@@ -679,7 +649,7 @@ body.ui-hidden .top-order-widget {
   padding: 6px 10px;
   width: 100%;
   cursor: pointer;
-  transition: all 0.16s ease;
+  transition: all 0.2s;
   flex-shrink: 0;
 }
 
@@ -687,10 +657,6 @@ body.ui-hidden .top-order-widget {
   background: var(--modal-bg);
   border-color: var(--accent-color);
   transform: translateY(-1px);
-}
-
-.ingredient-card:active:not(.disabled) {
-  transform: scale(0.96);
 }
 
 .ingredient-card.disabled { opacity: 0.4; cursor: not-allowed; }
@@ -710,35 +676,16 @@ body.ui-hidden .top-order-widget {
   align-items: center;
   gap: 8px;
   overflow: hidden;
-  min-width: 0;
-  flex: 1;
-}
-
-.ingredient-text-col {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
 }
 
 .ingredient-name {
   font-size: 0.75rem;
   color: var(--text-color);
-  opacity: 0.78;
+  opacity: 0.7;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 105px;
-}
-
-.ingredient-states-subtext {
-  font-size: 0.64rem;
-  color: var(--text-color);
-  opacity: 0.52;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  line-height: 1.15;
+  max-width: 90px;
 }
 
 .ingredient-stock-count {
@@ -749,7 +696,6 @@ body.ui-hidden .top-order-widget {
   border-radius: 6px;
   color: var(--accent-color);
   opacity: 0.85;
-  flex-shrink: 0;
 }
 
 .bottom-panel {
@@ -789,9 +735,8 @@ body.ui-hidden .top-order-widget {
   color: var(--text-color);
   cursor: pointer;
   white-space: nowrap;
-  transition: background 0.2s ease, border-color 0.2s ease, transform 0.1s ease;
+  transition: background 0.3s ease, border-color 0.3s ease;
 }
-.sauce-chip:active:not(.disabled) { transform: scale(0.93); }
 .sauce-chip.disabled { opacity: 0.4; cursor: not-allowed; }
 
 .actions-wrapper {
@@ -824,7 +769,7 @@ body.ui-hidden .top-order-widget {
   align-items: center;
   justify-content: center;
   box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
-  transition: all 0.15s ease;
+  transition: all 0.2s ease;
   white-space: nowrap;
 }
 
@@ -832,10 +777,6 @@ body.ui-hidden .top-order-widget {
   background: var(--modal-bg);
   border-color: var(--accent-color);
   transform: translateY(-1px);
-}
-
-.btn-action:active {
-  transform: scale(0.92);
 }
 
 .btn-outline-danger {
@@ -958,101 +899,6 @@ body.ui-hidden .top-order-widget {
   height: 100%;
 }
 
-/* Увеличение слотов и сетка в 2 ряда на ПК (> 900px) */
-@media (min-width: 901px) {
-  .grill-cooking-area,
-  .board-cooking-area,
-  .sink-cooking-area {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(150px, 185px));
-    gap: 20px 26px;
-    align-content: center;
-    justify-content: center;
-    justify-items: center;
-    padding: 24px;
-  }
-
-  /* 3 слота — 1 ряд (3) */
-  .grill-cooking-area[data-slot-count="3"],
-  .board-cooking-area[data-slot-count="3"],
-  .sink-cooking-area[data-slot-count="3"] {
-    grid-template-columns: repeat(3, minmax(155px, 195px));
-  }
-
-  /* 4 слота — 2 ряда по 2 (2 сверху, 2 снизу) */
-  .grill-cooking-area[data-slot-count="4"],
-  .board-cooking-area[data-slot-count="4"],
-  .sink-cooking-area[data-slot-count="4"] {
-    grid-template-columns: repeat(2, minmax(165px, 210px));
-  }
-
-  /* 5 слотов — 2 ряда (3 сверху, 2 снизу) */
-  .grill-cooking-area[data-slot-count="5"],
-  .board-cooking-area[data-slot-count="5"],
-  .sink-cooking-area[data-slot-count="5"] {
-    grid-template-columns: repeat(6, minmax(46px, 64px));
-  }
-
-  .grill-cooking-area[data-slot-count="5"] > .grill-slot,
-  .board-cooking-area[data-slot-count="5"] > .grill-slot,
-  .sink-cooking-area[data-slot-count="5"] > .grill-slot {
-    grid-column: span 2;
-  }
-
-  .grill-cooking-area[data-slot-count="5"] > .grill-slot:nth-child(4),
-  .board-cooking-area[data-slot-count="5"] > .grill-slot:nth-child(4),
-  .sink-cooking-area[data-slot-count="5"] > .grill-slot:nth-child(4) {
-    grid-column: 2 / span 2;
-  }
-
-  .grill-cooking-area[data-slot-count="5"] > .grill-slot:nth-child(5),
-  .board-cooking-area[data-slot-count="5"] > .grill-slot:nth-child(5),
-  .sink-cooking-area[data-slot-count="5"] > .grill-slot:nth-child(5) {
-    grid-column: 4 / span 2;
-  }
-
-  /* 6 слотов — 2 ряда по 3 (3 сверху, 3 снизу) */
-  .grill-cooking-area[data-slot-count="6"],
-  .board-cooking-area[data-slot-count="6"],
-  .sink-cooking-area[data-slot-count="6"] {
-    grid-template-columns: repeat(3, minmax(155px, 195px));
-  }
-
-  .grill-cooking-area .grill-slot,
-  .board-cooking-area .grill-slot,
-  .sink-cooking-area .grill-slot {
-    width: 156px;
-    height: 178px;
-    padding-top: 8px;
-  }
-
-  .grill-cooking-area .grill-item-wrapper,
-  .board-cooking-area .grill-item-wrapper,
-  .sink-cooking-area .sink-water-container {
-    width: 128px;
-    height: 128px;
-  }
-
-  .grill-cooking-area .grill-item,
-  .board-cooking-area .grill-item {
-    width: 128px;
-    height: 128px;
-  }
-
-  .sink-cooking-area .sink-water-submerged {
-    width: 118px;
-    height: 118px;
-  }
-
-  .grill-cooking-area .grill-progress-container,
-  .board-cooking-area .grill-progress-container,
-  .sink-cooking-area .grill-progress-container {
-    width: 122px;
-    height: 10px;
-    margin-top: 8px;
-  }
-}
-
 .sink-water-container {
   position: relative;
   width: 105px;
@@ -1105,13 +951,9 @@ body.ui-hidden .top-order-widget {
   justify-content: flex-start;
   position: relative;
   cursor: pointer;
-  transition: transform 0.16s ease, background 0.2s ease, border-color 0.2s ease;
+  transition: all 0.2s;
   pointer-events: auto;
   padding-top: 5px;
-}
-
-.grill-slot:active {
-  transform: scale(0.95);
 }
 
 .grill-slot * {
@@ -1122,32 +964,6 @@ body.ui-hidden .top-order-widget {
   border: 2px dashed #d32f2f !important;
   box-shadow: 0 0 12px rgba(211, 47, 47, 0.6);
   background: rgba(211, 47, 47, 0.1);
-}
-
-/* Мягкая пульсация готового слота (Collect!) */
-.grill-slot.ready-collect .grill-item-wrapper,
-.grill-slot.collect-ready .grill-item-wrapper {
-  animation: collectPulseAnim 1.3s ease-in-out infinite;
-}
-
-@keyframes collectPulseAnim {
-  0%, 100% { transform: scale(1); }
-  50% { transform: scale(1.06); }
-}
-
-/* Вспышка и тряска при подгорании */
-.grill-slot.burning-alert,
-.grill-slot.charred-shake {
-  animation: burnShakeFlash 0.45s ease-in-out;
-}
-
-@keyframes burnShakeFlash {
-  0%, 100% { transform: translateX(0) rotate(0deg); }
-  18% { transform: translateX(-7px) rotate(-3deg); }
-  36% { transform: translateX(7px) rotate(3deg); }
-  54% { transform: translateX(-5px) rotate(-2deg); }
-  72% { transform: translateX(5px) rotate(2deg); }
-  90% { transform: translateX(-2px); }
 }
 
 .grill-item-wrapper {
@@ -1168,52 +984,36 @@ body.ui-hidden .top-order-widget {
   display: block;
 }
 
-/* Анимация переворота на гриле */
-.grill-item.flipping,
-.grill-item.grill-flip-anim {
-  animation: grillFlipAnim 0.48s cubic-bezier(0.22, 1.25, 0.36, 1);
-}
-
-@keyframes grillFlipAnim {
-  0% { transform: scale(1) rotateY(0deg); }
-  45% { transform: scale(1.2) translateY(-10px) rotateY(90deg); }
-  100% { transform: scale(1) rotateY(180deg); }
-}
-
 .grill-item.charred {
   filter: grayscale(100%) brightness(0.2);
 }
 
-/* Брызги масла на гриле */
 .oil-splash-container {
   position: absolute;
-  inset: -4px;
+  bottom: 2px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 90px;
+  height: 15px;
   pointer-events: none;
-  z-index: 3;
-  overflow: visible;
+  z-index: 1;
+  overflow: hidden;
 }
 
 .oil-splash {
   position: absolute;
-  bottom: 8px;
-  left: 50%;
-  width: var(--splash-size, 6px);
-  height: var(--splash-size, 6px);
-  background: radial-gradient(circle, #fff176 0%, #ffb300 70%, rgba(255, 111, 0, 0) 100%);
+  bottom: 0;
+  width: 6px;
+  height: 6px;
+  background: rgba(255, 204, 0, 0.95);
   border-radius: 50%;
-  animation: oilSplashAnim var(--splash-dur, 0.55s) ease-out forwards;
+  animation: splashAnim 0.5s forwards ease-out;
   box-shadow: 0 0 6px rgba(255, 179, 0, 0.9);
 }
 
-@keyframes oilSplashAnim {
-  0% {
-    opacity: 0.95;
-    transform: translate(-50%, 0) scale(0.5);
-  }
-  100% {
-    opacity: 0;
-    transform: translate(calc(-50% + var(--dx, 12px)), var(--dy, -26px)) scale(1.25);
-  }
+@keyframes splashAnim {
+  0% { transform: translateY(0) scale(0.4); opacity: 1; }
+  100% { transform: translateY(var(--dy)) scale(1.3); opacity: 0; }
 }
 
 .grill-progress-container {
@@ -1319,10 +1119,10 @@ body.ui-hidden .top-order-widget {
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 3200;
+  z-index: 2000;
   opacity: 0;
   visibility: hidden;
-  transition: all 0.25s ease;
+  transition: all 0.3s ease;
 }
 .modal-overlay.open { opacity: 1; visibility: visible; }
 
@@ -1340,7 +1140,7 @@ body.ui-hidden .top-order-widget {
   flex-direction: column;
   height: 520px;
   max-height: 85vh;
-  transition: background 0.3s ease, color 0.3s ease, border-color 0.3s ease, transform 0.22s ease;
+  transition: background 0.3s ease, color 0.3s ease, border-color 0.3s ease;
 }
 
 .modal-content.wide {
@@ -1629,114 +1429,6 @@ body.ui-hidden .top-order-widget {
   border: 1px solid var(--item-border);
   min-width: 60px;
   text-align: center;
-}
-
-/* Журнал (лог) заказов и действий */
-.log-header-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.btn-clear-log {
-  background: rgba(211, 47, 47, 0.15);
-  border: 1px solid rgba(211, 47, 47, 0.55);
-  color: #e57373;
-  padding: 5px 10px;
-  border-radius: 7px;
-  font-size: 0.74rem;
-  font-weight: 700;
-  cursor: pointer;
-  transition: background 0.15s ease, transform 0.1s ease;
-}
-
-body.light-theme .btn-clear-log {
-  color: #b71c1c;
-  border-color: rgba(183, 28, 28, 0.45);
-}
-
-.btn-clear-log:hover {
-  background: rgba(211, 47, 47, 0.26);
-}
-
-.btn-clear-log:active {
-  transform: scale(0.95);
-}
-
-.log-empty-state {
-  text-align: center;
-  padding: 28px 14px;
-  font-size: 0.82rem;
-  opacity: 0.65;
-}
-
-.log-entry-card {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 10px;
-  background: var(--item-bg);
-  border: 1px solid var(--item-border);
-  border-radius: 10px;
-  padding: 8px 10px;
-  animation: logEntryIn 0.2s ease-out;
-}
-
-@keyframes logEntryIn {
-  0% { opacity: 0; transform: translateY(-4px); }
-  100% { opacity: 1; transform: translateY(0); }
-}
-
-.log-entry-main {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  flex: 1;
-  min-width: 0;
-}
-
-.log-entry-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  font-size: 0.7rem;
-  opacity: 0.72;
-}
-
-.log-entry-title {
-  font-size: 0.8rem;
-  font-weight: 700;
-  color: var(--text-color);
-  word-break: break-word;
-}
-
-.log-entry-detail {
-  font-size: 0.73rem;
-  line-height: 1.35;
-  color: var(--text-color);
-  opacity: 0.85;
-  word-break: break-word;
-}
-
-.log-delete-btn {
-  background: transparent;
-  border: none;
-  color: var(--text-color);
-  opacity: 0.35;
-  font-size: 0.85rem;
-  line-height: 1;
-  padding: 2px 5px;
-  border-radius: 5px;
-  cursor: pointer;
-  flex-shrink: 0;
-  transition: opacity 0.15s ease, color 0.15s ease, background 0.15s ease;
-}
-
-.log-delete-btn:hover {
-  opacity: 0.92;
-  color: #e57373;
-  background: rgba(211, 47, 47, 0.14);
 }
 
 .settings-group {
@@ -2357,10 +2049,6 @@ input[type="range"]::-webkit-slider-thumb {
     left: 12px;
     max-width: none;
     text-align: center;
-  }
-
-  .toast-container {
-    top: 86px;
   }
 }
 
