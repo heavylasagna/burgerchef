@@ -28,6 +28,23 @@ let keydownHandler = null;
 let pointerMoveHandler = null;
 let pointerUpHandler = null;
 
+function getMinigameLabel(mg) {
+  if (!mg) return 'Mini-game';
+  if (mg.type === 'grill') {
+    const name = GRILLABLE_ITEMS[mg.rawId]?.name || mg.rawId || 'item';
+    return `Grill mini-game (${name})`;
+  }
+  if (mg.type === 'board') {
+    const name = BOARD_PRODUCE_ITEMS[mg.produceKey]?.name || mg.produceKey || 'item';
+    return `Board mini-game (${name})`;
+  }
+  if (mg.type === 'sink') {
+    const name = SINK_WASHABLE_ITEMS[mg.unwashedId]?.name || mg.unwashedId || 'item';
+    return `Sink mini-game (${name})`;
+  }
+  return 'Mini-game';
+}
+
 function getMinigameStorageKey() {
   return getModeKey('burger_active_minigame');
 }
@@ -131,7 +148,8 @@ function shiftStationTimersOnResume(pausedAtMs, resumeAtMs) {
 
 function closeMinigameOverlay(options = {}) {
   const { timedOut = false } = options;
-  const pausedAtMs = activeMinigame?.pausedAt;
+  const closedMg = activeMinigame;
+  const pausedAtMs = closedMg?.pausedAt;
   cleanupLoopAndListeners();
   activeMinigame = null;
   clearSavedMinigameState();
@@ -146,6 +164,9 @@ function closeMinigameOverlay(options = {}) {
   shiftStationTimersOnResume(pausedAtMs, Date.now());
 
   if (timedOut) {
+    if (closedMg) {
+      callHook('logAction', 'minigames', `${getMinigameLabel(closedMg)} timed out`);
+    }
     showToast('Mini game was open for too long so it was closed', '', 'warning');
   }
 
@@ -273,6 +294,23 @@ function applyMinigameOutcome(mg, success) {
   mg.status = 'finished';
   mg.isSuccess = Boolean(success);
   saveMinigameState();
+
+  const label = getMinigameLabel(mg);
+  if (success) {
+    if (mg.type === 'board') {
+      callHook('logAction', 'minigames', `${label}: success (x6 yield)`);
+    } else {
+      callHook('logAction', 'minigames', `${label}: success (bonus reward)`);
+    }
+  } else {
+    if (mg.type === 'grill') {
+      callHook('logAction', 'minigames', `${label}: fail (item burned)`);
+    } else if (mg.type === 'board') {
+      callHook('logAction', 'minigames', `${label}: fail (x1 yield)`);
+    } else {
+      callHook('logAction', 'minigames', `${label}: fail (dirty result)`);
+    }
+  }
 
   const overlay = document.getElementById('minigameOverlay');
   const statusBanner = overlay?.querySelector('.mg-result-banner');
@@ -799,7 +837,7 @@ export function tryStartStationMinigame(type, slotIndex) {
     const slot = state.grillSlots[slotIndex];
     if (!slot) return false;
     const stage0 = getGrillStageParams(0);
-    mountMinigame({
+    const mg = {
       type: 'grill',
       slotIndex,
       rawId: slot.rawId,
@@ -817,7 +855,9 @@ export function tryStartStationMinigame(type, slotIndex) {
       grillTotalSteps: 3,
       status: 'playing',
       isSuccess: false
-    });
+    };
+    mountMinigame(mg);
+    callHook('logAction', 'minigames', `Started ${getMinigameLabel(mg)}`);
     return true;
   }
 
@@ -826,7 +866,7 @@ export function tryStartStationMinigame(type, slotIndex) {
     if (!slot) return false;
     const randomTargetClicks = 7 + Math.floor(Math.random() * 5);
     const { durationMs, noTimer } = getBoardAndSinkDurationMs();
-    mountMinigame({
+    const mg = {
       type: 'board',
       slotIndex,
       produceKey: slot.produceKey,
@@ -839,7 +879,9 @@ export function tryStartStationMinigame(type, slotIndex) {
       targetClicks: randomTargetClicks,
       status: 'playing',
       isSuccess: false
-    });
+    };
+    mountMinigame(mg);
+    callHook('logAction', 'minigames', `Started ${getMinigameLabel(mg)}`);
     return true;
   }
 
@@ -857,7 +899,7 @@ export function tryStartStationMinigame(type, slotIndex) {
         hp: 1
       });
     }
-    mountMinigame({
+    const mg = {
       type: 'sink',
       slotIndex,
       unwashedId: slot.unwashedId,
@@ -869,7 +911,9 @@ export function tryStartStationMinigame(type, slotIndex) {
       spots,
       status: 'playing',
       isSuccess: false
-    });
+    };
+    mountMinigame(mg);
+    callHook('logAction', 'minigames', `Started ${getMinigameLabel(mg)}`);
     return true;
   }
 
@@ -916,6 +960,7 @@ export function restoreActiveMinigameIfNeeded() {
   if (pausedElapsed >= GLOBAL_TIMEOUT_MS) {
     clearSavedMinigameState();
     shiftStationTimersOnResume(saved.pausedAt, Date.now());
+    callHook('logAction', 'minigames', `${getMinigameLabel(saved)} timed out while away`);
     showToast('Mini game was open for too long so it was closed', '', 'warning');
     return;
   }
