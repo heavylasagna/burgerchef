@@ -432,6 +432,7 @@ window.buyAllSelectedShopItems = () => {
     if (isNaN(state.playerMoney)) state.playerMoney = 100.00;
     if (state.playerMoney < grandTotal) { showToast('Not enough money!', '', 'error'); return; }
     state.playerMoney -= grandTotal;
+    callHook('recordFinanceSpend', grandTotal, 'shop', `Bought ${totalQty} shop item(s)`);
     updateMoneyDisplay(grandTotal, false);
   }
   let totalQty = 0;
