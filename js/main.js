@@ -52,6 +52,7 @@ import {
 import {
   applyGameMode,
   initModalsAndSettings,
+  initActivityLogFeature,
   updatePinnedWidget,
   updateQuestsBadge,
   updateAchievementsBadge,
@@ -107,6 +108,7 @@ document.addEventListener('DOMContentLoaded', () => {
   loadModeData();
   initOpacityToggle();
   initModalsAndSettings();
+  initActivityLogFeature();
 
   document.getElementById('switchToAssemblyBtn')?.addEventListener('click', () => switchScreen('assembly'));
   document.getElementById('switchToGrillBtn')?.addEventListener('click', () => switchScreen('grill'));
@@ -215,7 +217,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }, 1000);
 
   window.addEventListener('resize', () => {
-    enforceActiveToastLimit();
+    enforceActiveToastLimit(document.getElementById('toastContainer'));
     updateActionButtonsVisibility();
     positionServeButtonOnMobile();
     positionMusicToast();
