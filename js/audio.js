@@ -141,7 +141,14 @@ let pendingToastOnPlay = false;
 let pendingToastPrefix = '🎵 Now playing';
 let readyPlayTimeout = null;
 let pendingSeekTime = null;
+let lastLoggedMusicEvent = '';
 export function setPendingSeekTime(v) { pendingSeekTime = v; }
+
+function logMusicEvent(eventKey, message) {
+  if (lastLoggedMusicEvent === eventKey) return;
+  lastLoggedMusicEvent = eventKey;
+  callHook('logAction', 'music', message);
+}
 
 function isSettingsOpen() {
   const sm = document.getElementById('settingsModal');
@@ -360,6 +367,7 @@ function executePlayNow(track, showToastNotify, toastPrefix = '🎵 Now playing'
       isMusicPlaying = true;
       localStorage.setItem('burger_music_playing', 'true');
       updateMusicPlayerUI();
+      logMusicEvent(`play:${currentTrackIndex}:${track.src}`, `Playing track: ${label}`);
       if (showToastNotify && !isSettingsOpen()) showMusicToast(label, toastPrefix);
     }).catch((err) => {
       if (!err || err.name === 'NotAllowedError' || err.name === 'AbortError') {
@@ -379,6 +387,7 @@ function executePlayNow(track, showToastNotify, toastPrefix = '🎵 Now playing'
     isMusicPlaying = true;
     localStorage.setItem('burger_music_playing', 'true');
     updateMusicPlayerUI();
+    logMusicEvent(`play:${currentTrackIndex}:${track.src}`, `Playing track: ${label}`);
     if (showToastNotify && !isSettingsOpen()) showMusicToast(label, toastPrefix);
   }
 }
@@ -498,6 +507,7 @@ export function toggleMusicPlayback(showToastNotify = true) {
     isMusicPlaying = false;
     localStorage.setItem('burger_music_playing', 'false');
     updateMusicPlayerUI();
+    logMusicEvent(`pause:${currentTrackIndex}`, `Paused track: ${label}`);
     if (showToastNotify && track && !isSettingsOpen()) showMusicToast(label, '⏸ Paused');
   } else {
     startMusicPlay(track, showToastNotify && !isSettingsOpen(), '🎵 Now playing');
@@ -506,11 +516,13 @@ export function toggleMusicPlayback(showToastNotify = true) {
 
 export function prevMusicTrack() {
   playSound(SOUNDS.buttons);
+  lastLoggedMusicEvent = '';
   loadMusicTrack(currentTrackIndex - 1, true, !isSettingsOpen(), 0);
 }
 
 export function nextMusicTrack() {
   playSound(SOUNDS.buttons);
+  lastLoggedMusicEvent = '';
   loadMusicTrack(currentTrackIndex + 1, true, !isSettingsOpen(), 0);
 }
 
@@ -532,6 +544,7 @@ export function stopMusicPlayback() {
   isMusicPlaying = false;
   localStorage.setItem('burger_music_playing', 'false');
   updateMusicPlayerUI();
+  logMusicEvent('stop', 'Stopped music playback');
 }
 
 export function handleBeforeUnloadMusic() {
