@@ -459,9 +459,33 @@ function showBinConfirmBar() {
 
 window.confirmBinActiveItems = function () {
   playSound(SOUNDS.bin);
-  if (state.currentScreen === 'grill') { state.selectedGrillIndicesForBin.forEach(idx => { state.grillSlots[idx] = null; }); saveGrillState(); }
-  else if (state.currentScreen === 'board') { state.selectedBoardIndicesForBin.forEach(idx => { state.boardSlots[idx] = null; }); saveBoardState(); }
-  else if (state.currentScreen === 'sink') { state.selectedSinkIndicesForBin.forEach(idx => { state.sinkSlots[idx] = null; }); saveSinkState(); }
+  let discardedCount = 0;
+  let stationName = state.currentScreen;
+  if (state.currentScreen === 'grill') {
+    stationName = 'Grill';
+    state.selectedGrillIndicesForBin.forEach(idx => {
+      if (state.grillSlots[idx]) discardedCount += 1;
+      state.grillSlots[idx] = null;
+    });
+    saveGrillState();
+  } else if (state.currentScreen === 'board') {
+    stationName = 'Board';
+    state.selectedBoardIndicesForBin.forEach(idx => {
+      if (state.boardSlots[idx]) discardedCount += 1;
+      state.boardSlots[idx] = null;
+    });
+    saveBoardState();
+  } else if (state.currentScreen === 'sink') {
+    stationName = 'Sink';
+    state.selectedSinkIndicesForBin.forEach(idx => {
+      if (state.sinkSlots[idx]) discardedCount += 1;
+      state.sinkSlots[idx] = null;
+    });
+    saveSinkState();
+  }
+  if (discardedCount > 0) {
+    callHook('logAction', 'stations', `Discarded ${discardedCount} item(s) from ${stationName}`);
+  }
   exitBinSelectMode();
   showToast('Items discarded', '', 'success');
 };
@@ -1073,8 +1097,10 @@ export function handleResetClick() {
     state.isSqueezed = false;
     const burgerStack = document.getElementById('burgerStack');
     if (burgerStack) burgerStack.classList.remove('eating');
+    const layersCount = state.currentBurger.length;
     state.currentBurger.forEach(layer => returnBurgerLayerToStock(layer));
     state.currentBurger = [];
+    callHook('logAction', 'assembly', `Binned burger (${layersCount} layer(s))`);
     updateBurgerDisplay(false);
     showToast('The burger is binned', '', 'success');
   }
@@ -1087,6 +1113,7 @@ export function handleEatClick() {
   state.isEating = true;
   state.isSqueezed = false;
   callHook('trackQuestProgress', 'make_burgers', 1);
+  callHook('logAction', 'assembly', `Ate burger (${state.currentBurger.length} layer(s))`);
   const burgerStack = document.getElementById('burgerStack');
   if (burgerStack) burgerStack.classList.add('eating');
   setTimeout(() => {
