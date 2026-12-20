@@ -330,6 +330,7 @@ function collectSinkReadySlot(index) {
   }
 
   playSound(SOUNDS.buttons);
+  callHook('logAction', 'stations', `Washed ${config.name} in Sink`);
   state.sinkSlots[index] = null;
   saveSinkState();
   callHook('renderSinkUnwashedMenu');
@@ -345,8 +346,10 @@ function handleSinkSlotClick(index) {
     return;
   }
   if (state.isPutAwayMode) {
+    const config = SINK_WASHABLE_ITEMS[slot.unwashedId];
     returnStockItemWithFlags(slot.unwashedId, false, Boolean(slot.isGlowing), 1);
     playSound(SOUNDS.buttons);
+    callHook('logAction', 'stations', `Returned ${config?.name || slot.unwashedId} from Sink`);
     state.sinkSlots[index] = null;
     saveSinkState();
     callHook('renderSinkUnwashedMenu');
@@ -557,6 +560,7 @@ function collectBoardReadySlot(index) {
 
   playSound(SOUNDS.buttons);
   callHook('trackQuestProgress', 'slice_items', 1);
+  callHook('logAction', 'stations', `Sliced ${config.name} (x${yieldQty}) on Board`);
   state.boardSlots[index] = null;
   saveBoardState();
   callHook('renderBoardUncutMenu');
@@ -582,6 +586,7 @@ function handleBoardSlotClick(index) {
     const keepDirtyFlag = slot.isDirty && restoreId === config.cleanUncutId;
     returnStockItemWithFlags(restoreId, keepDirtyFlag, Boolean(slot.isGlowing), 1);
     playSound(SOUNDS.buttons);
+    callHook('logAction', 'stations', `Returned ${config.name} from Board`);
     state.boardSlots[index] = null;
     saveBoardState();
     callHook('renderBoardUncutMenu');
@@ -715,11 +720,11 @@ export function updateGrillLogic() {
         slot.state = 'ready'; slot.burnStartTime = now; if (!slot.notified) { playSound(SOUNDS.notification); slot.notified = true; } needsSave = true;
       }
     } else if (slot.state === 'needsFlip' && !noBurn && slot.burnStartTime && (now - slot.burnStartTime) / 1000 >= burnLimit) {
-      slot.state = 'charred'; slot.isGlowing = false; slot.justBurned = true; playSound(SOUNDS.burnt); showToast('Burnt!', `${config.name} turned into charcoal!`, 'error'); needsSave = true;
+      slot.state = 'charred'; slot.isGlowing = false; slot.justBurned = true; playSound(SOUNDS.burnt); callHook('logAction', 'stations', `Burned ${config.name} on Grill`); showToast('Burnt!', `${config.name} turned into charcoal!`, 'error'); needsSave = true;
     } else if (slot.isFlipped && slot.state === 'cooking' && (now - slot.flipStartTime) / 1000 >= halfTime) {
       slot.state = 'ready'; slot.burnStartTime = now; if (!slot.notified) { playSound(SOUNDS.notification); slot.notified = true; } needsSave = true;
     } else if (slot.state === 'ready' && !noBurn && slot.burnStartTime && (now - slot.burnStartTime) / 1000 >= burnLimit) {
-      slot.state = 'charred'; slot.isGlowing = false; slot.justBurned = true; playSound(SOUNDS.burnt); showToast('Burnt!', `${config.name} turned into charcoal!`, 'error'); needsSave = true;
+      slot.state = 'charred'; slot.isGlowing = false; slot.justBurned = true; playSound(SOUNDS.burnt); callHook('logAction', 'stations', `Burned ${config.name} on Grill`); showToast('Burnt!', `${config.name} turned into charcoal!`, 'error'); needsSave = true;
     }
   });
   if (needsSave) saveGrillState();
@@ -872,6 +877,7 @@ function collectGrillReadySlot(index) {
   }
   playSound(SOUNDS.buttons);
   callHook('trackQuestProgress', 'cook_patties', 1);
+  callHook('logAction', 'stations', `Cooked ${config.name} on Grill`);
   state.grillSlots[index] = null;
   saveGrillState();
   callHook('renderGrillIngredientsMenu');
@@ -894,6 +900,7 @@ function handleGrillSlotClick(index) {
     }
     returnStockItemWithFlags(slot.rawId, Boolean(slot.isDirty), Boolean(slot.isGlowing), 1);
     playSound(SOUNDS.buttons);
+    callHook('logAction', 'stations', `Returned ${config?.name || slot.rawId} from Grill`);
     state.grillSlots[index] = null;
     saveGrillState();
     callHook('renderGrillIngredientsMenu');
