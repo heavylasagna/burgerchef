@@ -308,6 +308,7 @@ window.buyUpgrade = (upgradeId) => {
     if (isNaN(state.playerMoney)) state.playerMoney = 100.00;
     if (state.playerMoney < price) { showToast('Not enough money!', `Need $${price.toFixed(2)} for ${cfg.name}`, 'error'); return; }
     state.playerMoney -= price;
+    callHook('recordFinanceSpend', price, 'upgrade', `Bought upgrade ${cfg.name} Lv.${lv + 1}`);
     updateMoneyDisplay(price, false);
   }
   state.upgradesLevels[upgradeId] = lv + 1;
