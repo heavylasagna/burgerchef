@@ -309,6 +309,7 @@ window.buyUpgrade = (upgradeId) => {
     if (state.playerMoney < price) { showToast('Not enough money!', `Need $${price.toFixed(2)} for ${cfg.name}`, 'error'); return; }
     state.playerMoney -= price;
     updateMoneyDisplay(price, false);
+    callHook('recordFinanceSpend', price, 'upgrade', `Bought upgrade ${cfg.name} Lv.${lv + 1}`);
   }
   state.upgradesLevels[upgradeId] = lv + 1;
   saveUpgradesState();
@@ -427,16 +428,19 @@ window.buyAllSelectedShopItems = () => {
     }
   });
   if (!itemsToBuy.length) { showToast('Select items first', '', 'warning'); return; }
+  let totalQty = 0;
+  itemsToBuy.forEach(item => {
+    totalQty += item.qty;
+  });
   if (state.currentGameMode !== 'sandbox') {
     if (isNaN(state.playerMoney)) state.playerMoney = 100.00;
     if (state.playerMoney < grandTotal) { showToast('Not enough money!', '', 'error'); return; }
     state.playerMoney -= grandTotal;
     updateMoneyDisplay(grandTotal, false);
+    callHook('recordFinanceSpend', grandTotal, 'shop', `Bought ${totalQty} shop item(s)`);
   }
-  let totalQty = 0;
   itemsToBuy.forEach(item => {
     state.ingredientStock[item.id] = (parseInt(state.ingredientStock[item.id], 10) || 0) + item.qty;
-    totalQty += item.qty;
     const el = document.getElementById(`qty-${item.id}`);
     if (el) { el.value = 0; window.updateItemTotal(item.id); }
   });
@@ -477,6 +481,7 @@ export function unlockAchievement(ach) {
     playSound(SOUNDS[ach.sound] || SOUNDS.achievement);
     localStorage.setItem('seen_achievements_badge', 'false');
     updateAchievementsBadge();
+    callHook('logAction', 'economy', `Unlocked achievement: ${ach.title}`);
   }
 }
 
@@ -765,6 +770,7 @@ function handleResetCurrentModeClick() {
   abortMinigameOnReset();
   stopAllStationAudio();
   resetSpecificModeDataOnly(mode);
+  callHook('resetModeActivityData', mode);
   clearSemiHiddenWidgetsState();
   applyGameMode(mode);
   showToast('Mode Data Reset', `Cleared all data for ${modeLabel} mode.`, 'warning');
@@ -872,6 +878,10 @@ export function applyGameMode(mode) {
   document.getElementById('modeSandboxBtn')?.classList.toggle('active', mode === 'sandbox');
   document.getElementById('modeCasualBtn')?.classList.toggle('active', mode === 'casual');
   document.getElementById('modeTurboBtn')?.classList.toggle('active', mode === 'turbo');
+
+  if (previousMode && previousMode !== mode) {
+    callHook('logAction', 'system', `Switched game mode: ${previousMode} -> ${mode}`, mode);
+  }
 
   const topWidget = document.getElementById('topOrderWidget');
   const speedButtonsGrid = document.getElementById('speedButtonsGrid');
@@ -1287,6 +1297,7 @@ export function initModalsAndSettings() {
     const modes = ['sandbox', 'casual', 'turbo'];
     modes.forEach(m => MODE_STORAGE_KEYS.forEach(k => localStorage.removeItem(`${k}_${m}`)));
     ['burger_game_mode', 'burger_mode_speeds', 'burger_current_screen', 'burger_minigames_enabled', 'has_seen_welcome', 'burgerMakerTutorialCompleted', 'pinned_burger', 'burger_sfx_volume', 'burger_music_volume', 'burger_music_track_index', 'burger_music_playing', 'burger_music_position', 'unlocked_achievements', 'seen_achievements_badge'].forEach(k => localStorage.removeItem(k));
+    callHook('clearAllActivityLogsAndStats');
 
     clearSemiHiddenWidgetsState();
     state.unlockedAchievements = {};
