@@ -308,7 +308,6 @@ window.buyUpgrade = (upgradeId) => {
     if (isNaN(state.playerMoney)) state.playerMoney = 100.00;
     if (state.playerMoney < price) { showToast('Not enough money!', `Need $${price.toFixed(2)} for ${cfg.name}`, 'error'); return; }
     state.playerMoney -= price;
-    callHook('recordFinanceSpend', price, 'upgrade', `Bought upgrade ${cfg.name} Lv.${lv + 1}`);
     updateMoneyDisplay(price, false);
   }
   state.upgradesLevels[upgradeId] = lv + 1;
@@ -432,7 +431,6 @@ window.buyAllSelectedShopItems = () => {
     if (isNaN(state.playerMoney)) state.playerMoney = 100.00;
     if (state.playerMoney < grandTotal) { showToast('Not enough money!', '', 'error'); return; }
     state.playerMoney -= grandTotal;
-    callHook('recordFinanceSpend', grandTotal, 'shop', `Bought ${totalQty} shop item(s)`);
     updateMoneyDisplay(grandTotal, false);
   }
   let totalQty = 0;
@@ -479,7 +477,6 @@ export function unlockAchievement(ach) {
     playSound(SOUNDS[ach.sound] || SOUNDS.achievement);
     localStorage.setItem('seen_achievements_badge', 'false');
     updateAchievementsBadge();
-    callHook('logAction', 'economy', `Unlocked achievement: ${ach.title}`);
   }
 }
 
