@@ -522,6 +522,7 @@ export function showToast(title, message, type = 'info') {
     setTimeout(() => toast.remove(), 300);
   };
   container.appendChild(toast);
+  callHook('logAction', 'system', message ? `${title}: ${message}` : title);
   setTimeout(() => {
     if (toast.parentElement) {
       toast.classList.add('hiding');
