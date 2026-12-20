@@ -249,6 +249,7 @@ body.tutorial-active {
   overflow-y: auto;
   overflow-x: hidden;
   height: 100%;
+  z-index: 1;
 }
 
 .burger-wrapper {
@@ -842,12 +843,12 @@ body.turbo-mode .toast-container {
 }
 
 .screen-switcher {
-  position: absolute;
+  position: fixed;
   top: 10px;
   right: calc(220px + 24px);
   display: flex;
   gap: 6px;
-  z-index: 1000;
+  z-index: 1200;
 }
 
 .screen-switcher .btn-action {
@@ -2067,24 +2068,25 @@ input[type="range"]::-webkit-slider-thumb {
   }
 
   .mobile-top-bar {
-    position: absolute !important;
+    position: fixed !important;
     top: 10px !important;
     right: 10px !important;
     display: flex !important;
     flex-direction: column !important;
     align-items: flex-end !important;
-    z-index: 1000 !important;
+    z-index: 1500 !important;
     pointer-events: none;
     gap: 6px;
   }
   .mobile-top-bar > * { pointer-events: auto; }
 
   .screen-switcher {
-    position: absolute !important;
+    position: fixed !important;
     top: 56px !important;
     right: 10px !important;
     flex-direction: column !important;
     gap: 6px !important;
+    z-index: 1500 !important;
   }
   .screen-switcher .btn-action {
     width: 36px;
@@ -2990,6 +2992,36 @@ body.ui-hidden .critic-modifier-badge {
   cursor: pointer;
 }
 /* ===== ACTIVITY LOGS & STATS MODAL ===== */
+.activity-log-modal-content {
+  max-width: 720px;
+  height: 600px;
+}
+
+.activity-log-toolbar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 8px;
+  flex-shrink: 0;
+}
+
+.activity-log-toolbar .modal-search-input {
+  margin-bottom: 0;
+  flex: 1;
+}
+
+.activity-log-clear-btn {
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid #e57373;
+  background: rgba(229, 115, 115, 0.14);
+  color: #e57373;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
 .log-filters-bar {
   display: flex;
   flex-wrap: wrap;
@@ -3191,4 +3223,3 @@ body.ui-hidden .critic-modifier-badge {
 .log-muted {
   opacity: 0.65;
 }
-
