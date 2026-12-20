@@ -87,12 +87,10 @@ import { abortMinigameOnReset } from './minigames.js';
 let activeInventoryTab = 'all';
 let activeShopTab = 'all';
 let activeRecipeCategory = 'all';
-let activeActivityLogTab = 'all';
 let pinnedFadeTimer = null;
 let currentTutorialStep = 0;
 let mobileTutorialInitialScreen = null;
 let bankruptcyModalOpen = false;
-const MAX_ACTIVITY_LOG_ENTRIES = 300;
 
 function disablePutAwayIfActive() {
   if (state.isPutAwayMode) {
@@ -117,173 +115,6 @@ function clearSemiHiddenWidgetsState() {
   }
 }
 
-function getActivityLogKey(mode = state.currentGameMode) {
-  return `burger_activity_log_v1_${mode}`;
-}
-
-function loadActivityLog(mode = state.currentGameMode) {
-  try {
-    const raw = localStorage.getItem(getActivityLogKey(mode));
-    const parsed = raw ? JSON.parse(raw) : null;
-    return {
-      entries: Array.isArray(parsed?.entries) ? parsed.entries : [],
-      spent: Number(parsed?.spent) || 0,
-      earned: Number(parsed?.earned) || 0
-    };
-  } catch (e) {
-    return { entries: [], spent: 0, earned: 0 };
-  }
-}
-
-function saveActivityLog(data, mode = state.currentGameMode) {
-  try {
-    localStorage.setItem(getActivityLogKey(mode), JSON.stringify({
-      entries: data.entries.slice(0, MAX_ACTIVITY_LOG_ENTRIES),
-      spent: Number(data.spent) || 0,
-      earned: Number(data.earned) || 0
-    }));
-  } catch (e) {}
-}
-
-function logAction(category = 'system', message = '', meta = null) {
-  const data = loadActivityLog();
-  data.entries.unshift({
-    id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-    time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
-    category: String(category || 'system').toLowerCase(),
-    message: String(message || ''),
-    meta
-  });
-  if (data.entries.length > MAX_ACTIVITY_LOG_ENTRIES) {
-    data.entries.length = MAX_ACTIVITY_LOG_ENTRIES;
-  }
-  saveActivityLog(data);
-  if (document.getElementById('activityLogModal')?.classList.contains('open')) {
-    renderActivityLogModal();
-  }
-}
-
-function recordFinanceSpend(amount, source = 'shop', reason = '') {
-  const val = Number(amount);
-  if (!val || isNaN(val)) return;
-  const data = loadActivityLog();
-  if (val > 0) data.spent += val;
-  else data.earned += Math.abs(val);
-  data.entries.unshift({
-    id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-    time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
-    category: 'finance',
-    message: reason || `${source}: ${val > 0 ? '-' : '+'}$${Math.abs(val).toFixed(2)}`
-  });
-  saveActivityLog(data);
-  if (document.getElementById('activityLogModal')?.classList.contains('open')) {
-    renderActivityLogModal();
-  }
-}
-
-function resetModeActivityData(mode) {
-  localStorage.removeItem(getActivityLogKey(mode));
-}
-
-function clearAllActivityLogsAndStats() {
-  ['sandbox', 'casual', 'turbo'].forEach(m => localStorage.removeItem(getActivityLogKey(m)));
-}
-
-export function renderActivityLogModal() {
-  const modal = document.getElementById('activityLogModal');
-  const body = document.getElementById('activityLogModalBody') || modal?.querySelector('.modal-body');
-  if (!modal || !body) return;
-
-  if (body.dataset.initialized !== 'true') {
-    body.dataset.initialized = 'true';
-    const tabs = [
-      { id: 'all', label: 'All' },
-      { id: 'finance', label: 'Finance' },
-      { id: 'economy', label: 'Economy' },
-      { id: 'shop', label: 'Shop' },
-      { id: 'system', label: 'System' }
-    ];
-    body.innerHTML = `
-      <div class="log-stats-section" id="activityFinanceBar"></div>
-      <div class="log-filters-bar" id="activityLogFilters">
-        ${tabs.map(t => `<button type="button" class="log-filter-btn ${t.id === activeActivityLogTab ? 'active' : ''}" data-tab="${t.id}">${t.label}</button>`).join('')}
-      </div>
-      <div class="activity-log-toolbar">
-        <input type="text" id="activityLogSearchInput" class="modal-search-input" placeholder="Search activity...">
-        <button type="button" id="clearActivityLogBtn" class="activity-log-clear-btn">Clear Mode Log</button>
-      </div>
-      <div id="activityLogEntries" style="display:flex; flex-direction:column; gap:6px;"></div>
-    `;
-
-    body.querySelectorAll('#activityLogFilters .log-filter-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        activeActivityLogTab = btn.dataset.tab || 'all';
-        body.querySelectorAll('#activityLogFilters .log-filter-btn').forEach(b => b.classList.toggle('active', b === btn));
-        renderActivityLogModal();
-      });
-    });
-    document.getElementById('activityLogSearchInput')?.addEventListener('input', renderActivityLogModal);
-    document.getElementById('clearActivityLogBtn')?.addEventListener('click', () => {
-      playSound(SOUNDS.buttons);
-      resetModeActivityData(state.currentGameMode);
-      renderActivityLogModal();
-    });
-  }
-
-  const data = loadActivityLog();
-  const financeBar = document.getElementById('activityFinanceBar');
-  if (financeBar) {
-    financeBar.innerHTML = `
-      <div class="log-stats-grid">
-        <div class="log-stat-box"><span>Mode</span><strong>${state.currentGameMode}</strong></div>
-        <div class="log-stat-box"><span>Spent</span><strong>$${data.spent.toFixed(2)}</strong></div>
-        <div class="log-stat-box"><span>Entries</span><strong>${data.entries.length}</strong></div>
-      </div>
-    `;
-  }
-
-  const q = (document.getElementById('activityLogSearchInput')?.value || '').trim().toLowerCase();
-  const list = data.entries.filter(e => {
-    const tabMatch = activeActivityLogTab === 'all' || e.category === activeActivityLogTab;
-    const qMatch = !q || e.message.toLowerCase().includes(q) || e.category.toLowerCase().includes(q);
-    return tabMatch && qMatch;
-  });
-
-  const entriesEl = document.getElementById('activityLogEntries');
-  if (entriesEl) {
-    entriesEl.innerHTML = list.length
-      ? list.map(e => `
-          <div class="log-action-row">
-            <span class="log-action-time">${e.time}</span>
-            <span class="log-action-tag">${e.category}</span>
-            <span>${e.message}</span>
-          </div>
-        `).join('')
-      : `<div class="log-empty">No activity logs yet.</div>`;
-  }
-}
-
-export function initActivityLogFeature() {
-  const modal = document.getElementById('activityLogModal');
-  document.getElementById('openActivityLogBtn')?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    disablePutAwayIfActive();
-    playSound(SOUNDS.buttons);
-    renderActivityLogModal();
-    modal?.classList.add('open');
-    document.body.classList.add('modal-open');
-  });
-  document.getElementById('closeActivityLogModal')?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    playSound(SOUNDS.buttons);
-    modal?.classList.remove('open');
-    if (!document.querySelector('.modal-overlay.open')) {
-      document.body.classList.remove('modal-open');
-    }
-    positionMusicToast();
-  });
-}
-
 function openSettingsModal() {
   const settingsModal = document.getElementById('settingsModal');
   if (!settingsModal || settingsModal.classList.contains('open')) return;
@@ -306,9 +137,7 @@ function closeSettingsModal() {
   if (!settingsModal) return;
   const wasOpen = settingsModal.classList.contains('open');
   settingsModal.classList.remove('open');
-  if (!document.querySelector('.modal-overlay.open')) {
-    document.body.classList.remove('modal-open');
-  }
+  document.body.classList.remove('modal-open');
 
   if (state.isGamePaused || wasOpen) {
     const pausedSince = typeof state.pausedAtTimestamp === 'number' ? state.pausedAtTimestamp : Date.now();
@@ -480,7 +309,6 @@ window.buyUpgrade = (upgradeId) => {
     if (state.playerMoney < price) { showToast('Not enough money!', `Need $${price.toFixed(2)} for ${cfg.name}`, 'error'); return; }
     state.playerMoney -= price;
     updateMoneyDisplay(price, false);
-    callHook('recordFinanceSpend', price, 'upgrade', `Bought upgrade ${cfg.name} Lv.${lv + 1}`);
   }
   state.upgradesLevels[upgradeId] = lv + 1;
   saveUpgradesState();
@@ -599,19 +427,16 @@ window.buyAllSelectedShopItems = () => {
     }
   });
   if (!itemsToBuy.length) { showToast('Select items first', '', 'warning'); return; }
-  let totalQty = 0;
-  itemsToBuy.forEach(item => {
-    totalQty += item.qty;
-  });
   if (state.currentGameMode !== 'sandbox') {
     if (isNaN(state.playerMoney)) state.playerMoney = 100.00;
     if (state.playerMoney < grandTotal) { showToast('Not enough money!', '', 'error'); return; }
     state.playerMoney -= grandTotal;
     updateMoneyDisplay(grandTotal, false);
-    callHook('recordFinanceSpend', grandTotal, 'shop', `Bought ${totalQty} shop item(s)`);
   }
+  let totalQty = 0;
   itemsToBuy.forEach(item => {
     state.ingredientStock[item.id] = (parseInt(state.ingredientStock[item.id], 10) || 0) + item.qty;
+    totalQty += item.qty;
     const el = document.getElementById(`qty-${item.id}`);
     if (el) { el.value = 0; window.updateItemTotal(item.id); }
   });
@@ -652,7 +477,6 @@ export function unlockAchievement(ach) {
     playSound(SOUNDS[ach.sound] || SOUNDS.achievement);
     localStorage.setItem('seen_achievements_badge', 'false');
     updateAchievementsBadge();
-    callHook('logAction', 'economy', `Unlocked achievement: ${ach.title}`);
   }
 }
 
@@ -941,7 +765,6 @@ function handleResetCurrentModeClick() {
   abortMinigameOnReset();
   stopAllStationAudio();
   resetSpecificModeDataOnly(mode);
-  callHook('resetModeActivityData', mode);
   clearSemiHiddenWidgetsState();
   applyGameMode(mode);
   showToast('Mode Data Reset', `Cleared all data for ${modeLabel} mode.`, 'warning');
@@ -1049,10 +872,6 @@ export function applyGameMode(mode) {
   document.getElementById('modeSandboxBtn')?.classList.toggle('active', mode === 'sandbox');
   document.getElementById('modeCasualBtn')?.classList.toggle('active', mode === 'casual');
   document.getElementById('modeTurboBtn')?.classList.toggle('active', mode === 'turbo');
-
-  if (previousMode && previousMode !== mode) {
-    callHook('logAction', 'system', `Switched game mode: ${previousMode} -> ${mode}`, mode);
-  }
 
   const topWidget = document.getElementById('topOrderWidget');
   const speedButtonsGrid = document.getElementById('speedButtonsGrid');
@@ -1236,7 +1055,6 @@ export function initModalsAndSettings() {
   const settingsModal = document.getElementById('settingsModal');
   const questsModal = document.getElementById('questsModal');
   const customerTraitsModal = document.getElementById('customerTraitsModal');
-  const activityLogModal = document.getElementById('activityLogModal');
   const welcomeModal = document.getElementById('welcomeModal');
 
   const closeModalById = (modal, { playBtnSound = true } = {}) => {
@@ -1255,18 +1073,13 @@ export function initModalsAndSettings() {
     } else if (modal === inventoryModal) {
       resetSearchInputById('inventorySearchInput');
       renderInventoryModal();
-    } else if (modal === activityLogModal) {
-      resetSearchInputById('activityLogSearchInput');
-      renderActivityLogModal();
     }
     modal.classList.remove('open');
-    if (!document.querySelector('.modal-overlay.open')) {
-      document.body.classList.remove('modal-open');
-    }
+    document.body.classList.remove('modal-open');
     positionMusicToast();
   };
 
-  const allModals = [recipesModal, shopModal, inventoryModal, achievementsModal, settingsModal, questsModal, customerTraitsModal, activityLogModal];
+  const allModals = [recipesModal, shopModal, inventoryModal, achievementsModal, settingsModal, questsModal, customerTraitsModal];
   allModals.forEach(m => {
     if (!m) return;
     let pointerDownStartedOnBackdrop = false;
@@ -1304,7 +1117,7 @@ export function initModalsAndSettings() {
       return;
     }
 
-    const openOtherModals = [recipesModal, shopModal, inventoryModal, achievementsModal, questsModal, customerTraitsModal, activityLogModal]
+    const openOtherModals = [recipesModal, shopModal, inventoryModal, achievementsModal, questsModal, customerTraitsModal]
       .filter(m => m && m.classList.contains('open'));
 
     if (openOtherModals.length > 0) {
@@ -1474,7 +1287,6 @@ export function initModalsAndSettings() {
     const modes = ['sandbox', 'casual', 'turbo'];
     modes.forEach(m => MODE_STORAGE_KEYS.forEach(k => localStorage.removeItem(`${k}_${m}`)));
     ['burger_game_mode', 'burger_mode_speeds', 'burger_current_screen', 'burger_minigames_enabled', 'has_seen_welcome', 'burgerMakerTutorialCompleted', 'pinned_burger', 'burger_sfx_volume', 'burger_music_volume', 'burger_music_track_index', 'burger_music_playing', 'burger_music_position', 'unlocked_achievements', 'seen_achievements_badge'].forEach(k => localStorage.removeItem(k));
-    callHook('clearAllActivityLogsAndStats');
 
     clearSemiHiddenWidgetsState();
     state.unlockedAchievements = {};
@@ -1494,16 +1306,16 @@ export function initModalsAndSettings() {
     setCurrentTrackIndex(0);
     setSavedMusicPosition(0);
     setPendingSeekTime(null);
-    activeInventoryTab = activeShopTab = activeRecipeCategory = activeActivityLogTab = 'all';
+    activeInventoryTab = activeShopTab = activeRecipeCategory = 'all';
     resetAssemblyUiState();
     updateMinigamesToggleUI();
 
-    ['inventorySearchInput', 'shopSearchInput', 'recipesSearchInput', 'activityLogSearchInput'].forEach(id => {
+    ['inventorySearchInput', 'shopSearchInput', 'recipesSearchInput'].forEach(id => {
       const el = document.getElementById(id);
       if (el) el.value = '';
     });
 
-    renderInventoryModal(); renderShopModal(); renderRecipesModal(0); renderActivityLogModal();
+    renderInventoryModal(); renderShopModal(); renderRecipesModal(0);
     updateAchievementsBadge();
     renderAchievementsList();
     if (sfxRange) sfxRange.value = 50; if (sfxVal) sfxVal.innerText = '50%';
@@ -1591,7 +1403,3 @@ registerHook('updateShopBalanceHeader', updateShopBalanceHeader);
 registerHook('trackQuestProgress', trackQuestProgress);
 registerHook('checkSpecialCombos', checkSpecialCombos);
 registerHook('checkTurboBankruptcyIfNeeded', checkTurboBankruptcyIfNeeded);
-registerHook('logAction', logAction);
-registerHook('recordFinanceSpend', recordFinanceSpend);
-registerHook('resetModeActivityData', resetModeActivityData);
-registerHook('clearAllActivityLogsAndStats', clearAllActivityLogsAndStats);
