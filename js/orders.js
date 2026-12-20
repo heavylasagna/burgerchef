@@ -27,7 +27,6 @@ import {
 } from './state.js';
 import { SOUNDS, playSound, positionMusicToast } from './audio.js';
 import { updateBurgerDisplay, updateActionButtonsVisibility, setPutAwayMode } from './assembly.js';
-import { buildServedItemsComparison } from './activity-log.js';
 
 let indecisiveDiceInterval = null;
 let skipOrderClickCount = 0;
@@ -163,7 +162,6 @@ function applyCriticSkippedPenalty(activeOrderCost) {
     penalty = Math.round((getCriticBonusOrFineAmount(activeOrderCost) + activeOrderCost * 0.5) * penaltyFactor * 100) / 100;
     state.playerMoney -= penalty;
     updateMoneyDisplay(penalty, false);
-    callHook('recordFinanceSpend', penalty, 'penalty', 'Critic order skipped fine');
     if (affectedCount > 0) {
       state.criticModifierState = { remainingOrders: affectedCount, effect: 'penalty' };
       saveCriticModifierState();
@@ -173,7 +171,6 @@ function applyCriticSkippedPenalty(activeOrderCost) {
   }
   updateCriticModifierBadge();
   showToast('Critic Order Skipped!', `Fine -$${penalty.toFixed(2)} & 50% off next ${affectedCount} orders.`, 'error');
-  return penalty;
 }
 
 export function updateCriticModifierBadge() {
@@ -290,11 +287,9 @@ export function startIndecisiveDiceLoop() {
         : (fallbackCandidates.length > 0
           ? fallbackCandidates[Math.floor(Math.random() * fallbackCandidates.length)]
           : pickRandomRecipeForCustomer(false, currentName));
-      state.currentActiveOrder.changedFrom = currentName;
       state.currentActiveOrder.name = getOrderCandidateName(nextRecipe);
       state.currentActiveOrder.ids = nextRecipe.ids;
       saveLastOrderName(state.currentActiveOrder.name);
-      callHook('logAction', 'orders', `Order changed from ${currentName} to ${state.currentActiveOrder.name}`);
 
       let extraTimeMsg = '';
       if (state.currentGameMode === 'turbo' && Math.random() < 0.50) {
@@ -350,11 +345,9 @@ export function triggerRandomOrder() {
     ids: chosen.ids,
     traits,
     hasChangedOrder: false,
-    changedFrom: null,
     startedAt: Date.now()
   };
   saveLastOrderName(chosenName);
-  callHook('logAction', 'orders', `New order: ${chosenName} (traits: ${traits.join(', ') || 'none'})`);
   if (state.currentGameMode === 'turbo') state.currentTurboTimeLeft = computeCustomerTurboTimer(traits, chosen.ids.length);
   localStorage.setItem(getModeKey('current_active_order'), JSON.stringify(state.currentActiveOrder));
 
@@ -445,23 +438,14 @@ export function checkOrderSubmission() {
   if (!state.currentActiveOrder) return;
   stopIndecisiveDiceLoop();
 
-  const activeOrderSnapshot = {
-    name: state.currentActiveOrder.name,
-    changedFrom: state.currentActiveOrder.changedFrom || null,
-    startedAt: state.currentActiveOrder.startedAt || null
-  };
-  const elapsedSec = activeOrderSnapshot.startedAt ? (Date.now() - activeOrderSnapshot.startedAt) / 1000 : null;
-
   const normalizedIds = state.currentBurger.map(i => normalizeIngredientIdForOrder(i.id));
-  const traits = Array.isArray(state.currentActiveOrder.traits) ? [...state.currentActiveOrder.traits] : [];
+  const traits = Array.isArray(state.currentActiveOrder.traits) ? state.currentActiveOrder.traits : [];
   const isCritic = traits.includes('critic');
   const isModest = traits.includes('modest');
   const isCapricious = traits.includes('capricious');
   const isVip = traits.includes('vip');
 
   const targetIds = state.currentActiveOrder.ids;
-  const diff = buildServedItemsComparison(state.currentBurger, targetIds, false);
-
   const hasAnyDirty = state.currentBurger.some(l => Boolean(l.isDirty));
   const hasAnyRawMismatch = hasRawCookedMismatch(state.currentBurger);
   const isExactSequenceMatch = normalizedIds.length === targetIds.length && normalizedIds.every((v, i) => v === targetIds[i]);
@@ -521,8 +505,6 @@ export function checkOrderSubmission() {
     playSound(SOUNDS.complete);
     callHook('trackQuestProgress', 'make_burgers', 1);
     const partialMatch = !modestForgivesFlaw && discrepancies > 0;
-    const bonuses = [];
-    let totalPayout = 0;
 
     if (state.currentGameMode !== 'sandbox') {
       let reward = Math.round(cost * getOrderMultiplier() * 100) / 100;
@@ -536,43 +518,22 @@ export function checkOrderSubmission() {
       }
       reward = Math.round(reward * getCriticRewardMultiplier() * 100) / 100;
       consumeCriticModifierAfterOrder();
-      if (isCritic) {
-        const criticBonus = getCriticBonusOrFineAmount(cost);
-        reward += criticBonus;
-        bonuses.push({ label: 'Critic', amount: criticBonus });
-      }
+      if (isCritic) reward += getCriticBonusOrFineAmount(cost);
       if (isVip) {
-        let vipBonus = 0;
         if (state.currentGameMode === 'turbo') {
           const totalAllowed = Math.max(1, computeCustomerTurboTimer(traits, targetIds.length));
           const speedRatio = Math.max(0, Math.min(1, state.currentTurboTimeLeft / totalAllowed));
-          vipBonus = 3.0 + Math.round(speedRatio * 7.0 * 100) / 100;
+          reward += 3.0 + Math.round(speedRatio * 7.0 * 100) / 100;
         } else {
-          vipBonus = Math.round(2.5 * getOrderMultiplier() * 100) / 100;
+          reward += Math.round(2.5 * getOrderMultiplier() * 100) / 100;
         }
-        reward += vipBonus;
-        bonuses.push({ label: 'VIP', amount: vipBonus });
       }
-      if (glowBonus > 0) {
-        reward += glowBonus;
-        bonuses.push({ label: 'Glow', amount: glowBonus });
-      }
-      totalPayout = Math.round(reward * 100) / 100;
+      reward += glowBonus;
+      const totalPayout = Math.round(reward * 100) / 100;
       state.playerMoney += totalPayout;
       updateMoneyDisplay(totalPayout, true);
       callHook('trackQuestProgress', 'earn_money', totalPayout);
     }
-
-    callHook('recordOrderOutcome', {
-      burgerName: activeOrderSnapshot.name,
-      changedFrom: activeOrderSnapshot.changedFrom,
-      quality: partialMatch ? 'fine' : 'perfect',
-      elapsedSec,
-      traits,
-      payout: totalPayout,
-      bonuses,
-      ...diff
-    });
 
     const glowSuffix = glowBonus > 0 ? ` (+$${glowBonus.toFixed(2)} glow bonus!)` : '';
 
@@ -585,11 +546,11 @@ export function checkOrderSubmission() {
         saveCriticCooldownState();
       }
       showToast('Critic Impressed! 🧐✨', `Perfection! Bonus awarded & +50% boost on next ${affectedCount} orders.${glowSuffix}`, 'success');
-    } else if (isVip) showToast('VIP Served! 👑', `${activeOrderSnapshot.name} complete with tip!${glowSuffix}`, 'success');
-    else if (modestForgivesFlaw) showToast('Modest Customer 😇', `${activeOrderSnapshot.name} accepted!${glowSuffix}`, 'success');
+    } else if (isVip) showToast('VIP Served! 👑', `${state.currentActiveOrder.name} complete with tip!${glowSuffix}`, 'success');
+    else if (modestForgivesFlaw) showToast('Modest Customer 😇', `${state.currentActiveOrder.name} accepted!${glowSuffix}`, 'success');
     else if (isMixedOrderMatch) showToast('Charm Saved You! ✨', `Mixed layer order accepted with Charm!${glowSuffix}`, 'success');
     else if (partialMatch) showToast('Order Complete!', `Reduced reward due to mismatched recipe.${glowSuffix}`, 'warning');
-    else showToast('Order Complete!', `${activeOrderSnapshot.name} served successfully!${glowSuffix}`, 'success');
+    else showToast('Order Complete!', `${state.currentActiveOrder.name} served successfully!${glowSuffix}`, 'success');
 
     if (state.currentGameMode === 'turbo') triggerRandomOrder();
     else { state.currentActiveOrder = null; localStorage.removeItem(getModeKey('current_active_order')); }
@@ -617,19 +578,7 @@ export function checkOrderSubmission() {
       }
       state.playerMoney -= penalty;
       updateMoneyDisplay(penalty, false);
-      callHook('recordFinanceSpend', penalty, 'penalty', isPoisoned ? 'Food poisoning penalty' : 'Wrong order penalty');
     }
-
-    callHook('recordOrderOutcome', {
-      burgerName: activeOrderSnapshot.name,
-      changedFrom: activeOrderSnapshot.changedFrom,
-      quality: 'wrong',
-      elapsedSec,
-      traits,
-      payout: 0,
-      bonuses: [],
-      ...diff
-    });
 
     if (isCritic && isPoisoned) showToast('Critic Poisoned! 🤢🧐', `Fail + poisoning fine -$${penalty.toFixed(2)} & 50% off next ${getCriticAffectedOrdersCount()} orders.`, 'error');
     else if (isPoisoned) showToast('Food Poisoning! 🤢', `Client got sick! Penalty: -$${penalty.toFixed(2)}`, 'error');
@@ -656,14 +605,8 @@ export function handleForceOrderClick() {
 export function handleSkipOrderClick() {
   playSound(SOUNDS.buttons);
   if (getCurrentSpeed() === 'no-orders' && !state.currentActiveOrder) { showToast('No active order', '', 'warning'); return; }
-  const skippedOrder = state.currentActiveOrder ? {
-    name: state.currentActiveOrder.name,
-    ids: state.currentActiveOrder.ids || [],
-    traits: state.currentActiveOrder.traits || [],
-    changedFrom: state.currentActiveOrder.changedFrom || null
-  } : null;
-  const activeOrderCost = skippedOrder?.ids?.length ? skippedOrder.ids.reduce((s, id) => s + (ITEM_PRICES[id] || 1), 0) : 10;
-  const isSkippingCritic = Boolean(skippedOrder?.traits?.includes('critic'));
+  const activeOrderCost = state.currentActiveOrder?.ids ? state.currentActiveOrder.ids.reduce((s, id) => s + (ITEM_PRICES[id] || 1), 0) : 10;
+  const isSkippingCritic = Boolean(state.currentActiveOrder?.traits?.includes('critic'));
 
   if (skipOrderClickCount === 0) {
     skipOrderClickCount = 1;
@@ -674,19 +617,6 @@ export function handleSkipOrderClick() {
     skipOrderClickCount = 0;
     clearTimeout(skipOrderTimeout);
     stopIndecisiveDiceLoop();
-    if (skippedOrder) {
-      const diff = buildServedItemsComparison([], skippedOrder.ids, true);
-      callHook('recordOrderOutcome', {
-        burgerName: skippedOrder.name,
-        changedFrom: skippedOrder.changedFrom,
-        quality: 'skipped',
-        elapsedSec: null,
-        traits: skippedOrder.traits,
-        payout: 0,
-        bonuses: [],
-        ...diff
-      });
-    }
     if (isSkippingCritic) {
       playSound(SOUNDS.wrongOrder);
       applyCriticSkippedPenalty(activeOrderCost);
@@ -704,7 +634,6 @@ export function handleSkipOrderClick() {
       const penalty = Math.round(activeOrderCost * Math.max(0.25, 1 - getCharmPenaltyDiscount()) * 100) / 100;
       state.playerMoney -= penalty;
       updateMoneyDisplay(penalty, false);
-      callHook('recordFinanceSpend', penalty, 'penalty', 'Skipped Turbo order penalty');
       showToast(`Fined! -$${penalty.toFixed(2)}`, '', 'error');
       consumeCriticModifierAfterOrder();
       state.currentTurboTimeLeft = getTurboBaseDurationSeconds();
@@ -734,30 +663,12 @@ export function tickOrdersTimer() {
       state.currentTurboTimeLeft--;
       updateOrderWidgetsText(state.currentActiveOrder.name, formatTime(state.currentTurboTimeLeft));
     } else {
-      const timedOutOrder = {
-        name: state.currentActiveOrder.name,
-        ids: state.currentActiveOrder.ids || [],
-        traits: state.currentActiveOrder.traits || [],
-        changedFrom: state.currentActiveOrder.changedFrom || null
-      };
-      const diff = buildServedItemsComparison([], timedOutOrder.ids, true);
       state.currentTurboTimeLeft = getTurboBaseDurationSeconds();
       playSound(SOUNDS.wrongOrder);
-      const activeOrderCost = timedOutOrder.ids.length ? timedOutOrder.ids.reduce((s, id) => s + (ITEM_PRICES[id] || 1), 0) : 10;
+      const activeOrderCost = state.currentActiveOrder?.ids ? state.currentActiveOrder.ids.reduce((s, id) => s + (ITEM_PRICES[id] || 1), 0) : 10;
       const penalty = Math.round(activeOrderCost * Math.max(0.25, 1 - getCharmPenaltyDiscount()) * 100) / 100;
       state.playerMoney -= penalty;
       updateMoneyDisplay(penalty, false);
-      callHook('recordFinanceSpend', penalty, 'penalty', 'Turbo order timeout penalty');
-      callHook('recordOrderOutcome', {
-        burgerName: timedOutOrder.name,
-        changedFrom: timedOutOrder.changedFrom,
-        quality: 'skipped',
-        elapsedSec: null,
-        traits: timedOutOrder.traits,
-        payout: 0,
-        bonuses: [],
-        ...diff
-      });
       showToast('You ran out of time!', `-$${penalty.toFixed(2)} penalty`, 'error');
       state.currentActiveOrder = null;
       localStorage.removeItem(getModeKey('current_active_order'));
