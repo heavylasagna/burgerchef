@@ -567,10 +567,7 @@ export function updateMoneyDisplay(amount = null, isPlus = true) {
         }
       }, 2500);
     }
-    if (isPlus) {
-      callHook('trackQuestProgress', 'earn_money', amount);
-      callHook('recordFinanceIncome', amount, 'order', 'Balance increase');
-    }
+    if (isPlus) callHook('trackQuestProgress', 'earn_money', amount);
   }
   callHook('updateShopBalanceHeader');
   if (amount !== null && !isPlus) {
