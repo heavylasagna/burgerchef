@@ -479,6 +479,7 @@ export function unlockAchievement(ach) {
     playSound(SOUNDS[ach.sound] || SOUNDS.achievement);
     localStorage.setItem('seen_achievements_badge', 'false');
     updateAchievementsBadge();
+    callHook('logAction', 'economy', `Unlocked achievement: ${ach.title}`);
   }
 }
 
